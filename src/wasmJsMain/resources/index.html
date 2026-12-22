@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POE2Themis — Мониторинг арбитража PoE 2</title>
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0F1216;
+            color: #EAECEF;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        #ComposeTarget {
+            width: 100%;
+            height: 100%;
+        }
+        #loading-overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #0F1216;
+            z-index: 9999;
+            gap: 14px;
+        }
+        .spinner {
+            width: 34px;
+            height: 34px;
+            border: 3px solid #2D3644;
+            border-top-color: #D8A84E;
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+        }
+        .brand {
+            color: #D8A84E;
+            font-weight: 700;
+            letter-spacing: 2px;
+            font-size: 16px;
+        }
+        .subtitle {
+            color: #9AA5B4;
+            font-size: 13px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="loading-overlay">
+        <div class="brand">THEMIS · PoE 2</div>
+        <div class="spinner"></div>
+        <div class="subtitle">Загрузка веб-интерфейса и данных рынка…</div>
+    </div>
+    <div id="ComposeTarget"></div>
+    <script src="poe2themis.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+*.log
+.DS_Store
+local.properties
+*.db
+*.db-shm
+*.db-wal
+src/wasmJsMain/resources/data/
+src/wasmJsMain/resources/fonts/
+.wasm-dist-cache/
+.market-data-cache/
+_site/

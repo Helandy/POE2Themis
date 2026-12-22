@@ -1,0 +1,112 @@
+name: Build & Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Запуск каждый час на 7-й минуте (после публикации нового завершённого UTC-часа у GGG)
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache web fonts
+        uses: actions/cache@v4
+        with:
+          path: src/wasmJsMain/resources/fonts
+          key: web-fonts-${{ hashFiles('scripts/download_fonts.py') }}
+
+      - name: Ensure Cyrillic & symbol fonts
+        run: python3 scripts/download_fonts.py
+
+      - name: Cache compiled Kotlin/Wasm bundle
+        id: wasm-cache
+        uses: actions/cache@v4
+        with:
+          path: .wasm-dist-cache
+          key: wasm-dist-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'gradle/**', 'src/commonMain/**', 'src/wasmJsMain/kotlin/**', 'src/wasmJsMain/resources/index.html', 'src/wasmJsMain/resources/item_catalog.json', 'scripts/download_fonts.py') }}
+
+      - name: Setup Java 25 (when Wasm rebuild is needed)
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle (when Wasm rebuild is needed)
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Kotlin/Wasm production bundle
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew wasmJsBrowserDistribution --no-daemon
+          rm -rf .wasm-dist-cache
+          mkdir -p .wasm-dist-cache
+          cp -R build/dist/wasmJs/productionExecutable/. .wasm-dist-cache/
+
+      - name: Restore rolling 72h market snapshots cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .market-data-cache
+          key: market-data-${{ github.run_id }}
+          restore-keys: |
+            market-data-
+
+      - name: Fetch latest GGG & poe.ninja market snapshots
+        run: |
+          mkdir -p .market-data-cache
+          python3 scripts/update_market_data.py \
+            --data-dir .market-data-cache \
+            --icons-dir .wasm-dist-cache/icons \
+            --hours 72 \
+            --mirror-missing-icons
+
+      - name: Save rolling 72h market snapshots cache
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .market-data-cache
+          key: market-data-${{ github.run_id }}
+
+      - name: Assemble GitHub Pages site directory
+        run: |
+          rm -rf _site
+          mkdir -p _site/data
+          cp -R .wasm-dist-cache/. _site/
+          cp -R .market-data-cache/. _site/data/
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
