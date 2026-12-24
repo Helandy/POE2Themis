@@ -434,7 +434,10 @@ class AppController(
 
         when (window) {
             TimeWindow.HOUR_1 -> {
-                val markets = store.loadMarketsAt(league, latestTs)
+                // Перцентиль из одного часа бессмыслен: диапазон ужимается на 10% с каждой
+                // стороны, как в агрегаторе при нехватке часов. Дальше все потребители
+                // (цепочки, пары, спред) видят только обрезанные границы.
+                val markets = store.loadMarketsAt(league, latestTs).map { it.withTrimmedRange() }
                 recomputeFromMarkets(markets, latestTs, loadedHoursInWindow = if (markets.isNotEmpty()) 1 else 0)
             }
             TimeWindow.HOURS_24 -> {
@@ -494,10 +497,7 @@ class AppController(
         val cycles = cyclesByMode[settings.rateMode].orEmpty()
         val modeCounts = cyclesByMode.mapValues { it.value.size }
 
-        val pairQuotes = buildPairQuotes(
-            markets = filtered,
-            rangeTrimFraction = if (settings.timeWindow == TimeWindow.HOUR_1) BuildPairQuotesUseCase.DEFAULT_TRIM_FRACTION else 0.0,
-        )
+        val pairQuotes = buildPairQuotes(markets = filtered)
 
         val spreads = findHighSpreadPairs(
             markets = filtered,

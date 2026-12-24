@@ -11,7 +11,7 @@ class AggregateMarketsByMarketUseCase {
      */
     operator fun invoke(
         entries: List<MarketEntry>,
-        trimFraction: Double = DEFAULT_TRIM_FRACTION,
+        trimFraction: Double = MarketEntry.TRIM_FRACTION,
     ): List<MarketEntry> {
         if (entries.isEmpty()) return emptyList()
         val safeTrim = trimFraction.coerceIn(0.0, 0.4)
@@ -49,6 +49,11 @@ class AggregateMarketsByMarketUseCase {
                     if (e.highestRateBtoA.isValidPositive()) highRatesBA += e.highestRateBtoA
                 }
 
+                // При 3+ часах границы — P10/P90 распределения; при нехватке часов
+                // перцентиль недостоверен, поэтому как и в одночасовом окне
+                // применяем ужимание пары границ на safeTrim от размаха.
+                val (lowAB, highAB) = boundsPair(lowRatesAB, highRatesAB, safeTrim, group.size)
+                val (lowBA, highBA) = boundsPair(lowRatesBA, highRatesBA, safeTrim, group.size)
                 MarketEntry(
                     league = first.league,
                     marketId = first.marketId,
@@ -60,27 +65,33 @@ class AggregateMarketsByMarketUseCase {
                     lowestStockB = if (minStockB == Long.MAX_VALUE) 0L else minStockB,
                     highestStockA = maxStockA,
                     highestStockB = maxStockB,
-                    lowestRateAtoB = trimmedLow(lowRatesAB, safeTrim),
-                    highestRateAtoB = trimmedHigh(highRatesAB, safeTrim),
-                    lowestRateBtoA = trimmedLow(lowRatesBA, safeTrim),
-                    highestRateBtoA = trimmedHigh(highRatesBA, safeTrim),
+                    lowestRateAtoB = lowAB,
+                    highestRateAtoB = highAB,
+                    lowestRateBtoA = lowBA,
+                    highestRateBtoA = highBA,
                     timestamp = latestTimestamp,
                 )
             }
             .sortedBy { it.marketId }
     }
-    /** Нижняя граница: минимум или перцентиль P10 при обрезке. */
-    private fun trimmedLow(values: List<Double>, trimFraction: Double): Double {
-        if (values.isEmpty()) return 0.0
-        if (trimFraction <= 0.0 || values.size < 3) return values.min()
-        return percentile(values.sorted(), trimFraction)
-    }
-
-    /** Верхняя граница: максимум или перцентиль P90 при обрезке. */
-    private fun trimmedHigh(values: List<Double>, trimFraction: Double): Double {
-        if (values.isEmpty()) return 0.0
-        if (trimFraction <= 0.0 || values.size < 3) return values.max()
-        return percentile(values.sorted(), 1.0 - trimFraction)
+    /** Пара границ: P10/P90 при 3+ часах, иначе ужимание пары на trimFraction от размаха. */
+    private fun boundsPair(
+        lowValues: List<Double>,
+        highValues: List<Double>,
+        trimFraction: Double,
+        groupSize: Int,
+    ): Pair<Double, Double> {
+        val low = if (lowValues.isEmpty()) 0.0
+        else if (trimFraction <= 0.0 || groupSize < 3) lowValues.min()
+        else percentile(lowValues.sorted(), trimFraction)
+        val high = if (highValues.isEmpty()) 0.0
+        else if (trimFraction <= 0.0 || groupSize < 3) highValues.max()
+        else percentile(highValues.sorted(), 1.0 - trimFraction)
+        return if (trimFraction > 0.0 && groupSize < 3) {
+            MarketEntry.trimmedBounds(low, high, trimFraction)
+        } else {
+            low to high
+        }
     }
 
     /** Перцентиль `p` (0.0–1.0) в отсортированном списке, с линейной интерполяцией. */
@@ -96,7 +107,4 @@ class AggregateMarketsByMarketUseCase {
     /** Конечное строго положительное значение курса. */
     private fun Double.isValidPositive(): Boolean = isFinite() && this > 0.0
 
-    companion object {
-        const val DEFAULT_TRIM_FRACTION = 0.10
-    }
 }

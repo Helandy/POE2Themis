@@ -211,7 +211,7 @@ object RuStrings : ThemisStrings {
     override val marketTitle = "Рынок"
     override val viewModeCycles = "Цепочки"
     override val viewModeBuySell = "Покупка / продажа"
-    override val windowSubtitle1h = "Оценка по последнему завершённому часу · без комиссии в золоте и живого стакана"
+    override val windowSubtitle1h = "Оценка по последнему завершённому часу · диапазон урезан на 10% с каждой стороны · без комиссии в золоте и живого стакана"
     override fun windowSubtitle24h(loadedHours: Int) =
         "Срезано 10% выбросов (P10/P90) и суммарный объём за 24ч · загружено $loadedHours/24 ч"
     override fun rateModeLabel(mode: RateMode) = mode.label
@@ -417,7 +417,7 @@ object EnStrings : ThemisStrings {
     override val marketTitle = "Market"
     override val viewModeCycles = "Cycles"
     override val viewModeBuySell = "Buy / Sell"
-    override val windowSubtitle1h = "Based on the last completed hour · excludes gold fee and live order book"
+    override val windowSubtitle1h = "Based on the last completed hour · range trimmed by 10% on each side · excludes gold fee and live order book"
     override fun windowSubtitle24h(loadedHours: Int) =
         "10% outliers trimmed (P10/P90) and 24h volume · loaded $loadedHours/24 h"
     override fun rateModeLabel(mode: RateMode) = when (mode) {

@@ -14,7 +14,7 @@ class AggregateMarketsByMarketUseCaseTest {
     private val buildQuotes = BuildPairQuotesUseCase()
 
     @Test
-    fun `aggregateByMarket sums volumes and computes min-max rate bounds`() {
+    fun `aggregateByMarket with fewer than 3 hours trims range pair instead of raw min-max`() {
         val h1 = MarketEntry(
             league = "Standard",
             marketId = "rune|chaos",
@@ -60,10 +60,11 @@ class AggregateMarketsByMarketUseCaseTest {
         assertEquals(8L, agg.lowestStockB)
         assertEquals(80L, agg.highestStockA)
         assertEquals(200L, agg.highestStockB)
-        assertEquals(2.0, agg.lowestRateAtoB)
-        assertEquals(3.0, agg.highestRateAtoB)
-        assertEquals(0.33, agg.lowestRateBtoA)
-        assertEquals(0.50, agg.highestRateBtoA)
+        // 2 часа — перцентиль недостоверен: пара (2.0..3.0) ужата на 10% размаха -> 2.1..2.9
+        assertEquals(2.1, agg.lowestRateAtoB, 1e-9)
+        assertEquals(2.9, agg.highestRateAtoB, 1e-9)
+        assertEquals(0.347, agg.lowestRateBtoA, 1e-9)
+        assertEquals(0.483, agg.highestRateBtoA, 1e-9)
         assertEquals(4600L, agg.timestamp)
     }
 
@@ -133,7 +134,7 @@ class AggregateMarketsByMarketUseCaseTest {
     }
 
     @Test
-    fun `buildPairQuotes trims single-hour range when rangeTrimFraction is set`() {
+    fun `withTrimmedRange trims both directions by 10 percent of span`() {
         val entry = MarketEntry(
             league = "Standard",
             marketId = "rune|chaos",
@@ -152,9 +153,43 @@ class AggregateMarketsByMarketUseCaseTest {
             timestamp = 1000L,
         )
 
-        val q = buildQuotes(listOf(entry), rangeTrimFraction = 0.10).single()
-        assertEquals(11.0, q.buyPrice)
-        assertEquals(19.0, q.sellPrice)
-        assertEquals(8.0, q.absoluteDiff)
+        val trimmed = entry.withTrimmedRange()
+        assertEquals(11.0, trimmed.lowestRateAtoB, 1e-9)
+        assertEquals(19.0, trimmed.highestRateAtoB, 1e-9)
+        assertEquals(0.055, trimmed.lowestRateBtoA, 1e-9)
+        assertEquals(0.095, trimmed.highestRateBtoA, 1e-9)
+
+        // Котировки строятся из уже обрезанных границ — без повторного отсечения.
+        val q = buildQuotes(listOf(trimmed)).single()
+        assertEquals(11.0, q.buyPrice, 1e-9)
+        assertEquals(19.0, q.sellPrice, 1e-9)
+        assertEquals(8.0, q.absoluteDiff, 1e-9)
+    }
+
+    @Test
+    fun `aggregateByMarket with a single hour trims range pair`() {
+        val entry = MarketEntry(
+            league = "Standard",
+            marketId = "rune|chaos",
+            currencyA = "rune_iron",
+            currencyB = "chaos",
+            volumeA = 100,
+            volumeB = 500,
+            lowestStockA = 1,
+            lowestStockB = 1,
+            highestStockA = 10,
+            highestStockB = 50,
+            lowestRateAtoB = 10.0,
+            highestRateAtoB = 20.0,
+            lowestRateBtoA = 0.05,
+            highestRateBtoA = 0.10,
+            timestamp = 1000L,
+        )
+
+        val agg = aggregate(listOf(entry)).single()
+        assertEquals(11.0, agg.lowestRateAtoB, 1e-9)
+        assertEquals(19.0, agg.highestRateAtoB, 1e-9)
+        assertEquals(0.055, agg.lowestRateBtoA, 1e-9)
+        assertEquals(0.095, agg.highestRateBtoA, 1e-9)
     }
 }

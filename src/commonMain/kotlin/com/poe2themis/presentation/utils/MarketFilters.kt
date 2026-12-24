@@ -123,11 +123,13 @@ internal enum class QuoteSortMode(val label: String) {
     BY_VOLUME("По объёму"),
 }
 
-internal enum class QuoteCurrencyFilter(val label: String) {
+// iconRawId — короткий id валюты из каталога (alias у ItemNameMatcher),
+// по нему CoilItemIcon находит localIcon/imageUrl. У ALL иконки нет.
+internal enum class QuoteCurrencyFilter(val label: String, val iconRawId: String? = null) {
     ALL("Все"),
-    DIVINE("Divine"),
-    CHAOS("Chaos"),
-    EXALTED("Exalted"),
+    DIVINE("Divine", iconRawId = "divine"),
+    CHAOS("Chaos", iconRawId = "chaos"),
+    EXALTED("Exalted", iconRawId = "exalted"),
 }
 
 internal fun rawIdMatchesCurrencyFilter(rawId: String, filter: QuoteCurrencyFilter): Boolean {

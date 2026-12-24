@@ -7,15 +7,12 @@ import com.poe2themis.domain.model.PairQuote
 class BuildPairQuotesUseCase {
 
     /**
-     * Сортирует по убыванию [PairQuote.profitPercent]; `rangeTrimFraction` обрезает концы диапазона `[buy, sell]` для одночасового окна.
+     * Сортирует по убыванию [PairQuote.profitPercent]. Границы [MarketEntry] на входе уже
+     * обрезанные (P10/P90 для 24ч, ужимание диапазона для 1ч) — здесь ничего не отсекается.
      */
-    operator fun invoke(
-        markets: List<MarketEntry>,
-        rangeTrimFraction: Double = 0.0,
-    ): List<PairQuote> {
-        val safeTrim = rangeTrimFraction.coerceIn(0.0, 0.4)
+    operator fun invoke(markets: List<MarketEntry>): List<PairQuote> {
         return markets
-            .mapNotNull { entry -> toPairQuote(entry, safeTrim) }
+            .mapNotNull { entry -> toPairQuote(entry) }
             .sortedWith(
                 compareByDescending<PairQuote> { it.profitPercent }
                     .thenByDescending { minOf(it.itemVolume, it.quoteVolume) },
@@ -23,7 +20,7 @@ class BuildPairQuotesUseCase {
     }
 
     /** Одна пара → одна котировка (или `null` при невалидных границах); сторона выбирается по [quotePriority]. */
-    private fun toPairQuote(entry: MarketEntry, rangeTrimFraction: Double): PairQuote? {
+    private fun toPairQuote(entry: MarketEntry): PairQuote? {
         val rankA = quotePriority(entry.currencyA)
         val rankB = quotePriority(entry.currencyB)
 
@@ -56,12 +53,8 @@ class BuildPairQuotesUseCase {
 
         if (!buyPrice.isValidPositive() || !sellPrice.isValidPositive()) return null
 
-        val rawLow = minOf(buyPrice, sellPrice)
-        val rawHigh = maxOf(buyPrice, sellPrice)
-        val rawSpan = rawHigh - rawLow
-        val low = if (rangeTrimFraction > 0.0 && rawSpan > 0.0) rawLow + rawSpan * rangeTrimFraction else rawLow
-        val high = if (rangeTrimFraction > 0.0 && rawSpan > 0.0) rawHigh - rawSpan * rangeTrimFraction else rawHigh
-        if (!low.isValidPositive() || !high.isValidPositive()) return null
+        val low = minOf(buyPrice, sellPrice)
+        val high = maxOf(buyPrice, sellPrice)
 
         val absoluteDiff = (high - low).coerceAtLeast(0.0)
         val profitPercent = (absoluteDiff / low) * 100.0
@@ -84,8 +77,6 @@ class BuildPairQuotesUseCase {
     private fun Double.isValidPositive(): Boolean = isFinite() && this > 0.0
 
     companion object {
-        const val DEFAULT_TRIM_FRACTION = 0.10
-
         /** Приоритет квотовой валюты: Divine 100, Chaos 90, Exalted 80, далее Annul, Regal, Alchemy, Vaal 40, прочие 0. */
         fun quotePriority(rawId: String): Int {
             val segment = rawId.trim().substringAfterLast('/').lowercase()
