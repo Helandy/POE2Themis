@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -87,6 +88,7 @@ import com.poe2themis.presentation.history.components.*
 import com.poe2themis.presentation.i18n.EnStrings
 import com.poe2themis.presentation.i18n.LocalThemisStrings
 import com.poe2themis.presentation.i18n.RuStrings
+import com.poe2themis.presentation.theme.ThemisBreakpoints
 import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
@@ -119,11 +121,13 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
             .take(100)
     }
 
-    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (maxWidth < ThemisBreakpoints.CompactCategories) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
             modifier = Modifier
-                .width(300.dp)
-                .fillMaxHeight()
+                .fillMaxWidth()
+                .height(200.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(ThemisColors.Surface)
                 .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
@@ -169,7 +173,6 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                 }
             }
         }
-
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -242,6 +245,134 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                         }
                     }
                 }
+            }
+        }
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .width(300.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(10.dp))
+                .background(ThemisColors.Surface)
+                .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
+                .padding(12.dp),
+        ) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text(strings.searchPairLabel) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(matchingMarkets, key = { it.marketId }) { entry ->
+                    val selected = entry.marketId == state.selectedHistoryMarketId
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) ThemisColors.SurfaceVariant else Color.Transparent)
+                            .clickable { viewModel.setEvent(HistoryContract.Event.SelectMarket(entry.marketId)) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "${resolveItemName(entry.currencyA, state.itemMatcher, state.catalog, preferRussian)} / ${resolveItemName(entry.currencyB, state.itemMatcher, state.catalog, preferRussian)}",
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) ThemisColors.Gold else ThemisColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = strings.historyRowMeta(
+                                mid = Formatters.formatRate(entry.midRateAtoB),
+                                vol = Formatters.formatVolume(entry.minVolume),
+                            ),
+                            fontSize = 11.sp,
+                            color = ThemisColors.TextSecondary,
+                            fontFamily = ThemisMonospaceFont,
+                        )
+                    }
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(10.dp))
+                .background(ThemisColors.Surface)
+                .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
+                .padding(16.dp),
+        ) {
+            val entries = state.selectedHistoryEntries
+            val latest = entries.lastOrNull()
+            if (latest == null) {
+                EmptyStateCard(
+                    title = strings.historyEmptyTitle,
+                    body = strings.historyEmptyBody,
+                )
+            } else {
+                Text(
+                    text = "${resolveItemName(latest.currencyA, state.itemMatcher, state.catalog, preferRussian)} → ${resolveItemName(latest.currencyB, state.itemMatcher, state.catalog, preferRussian)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ThemisColors.TextPrimary,
+                )
+                Text(
+                    text = strings.historySummary(
+                        points = entries.size,
+                        mid = Formatters.formatRate(latest.midRateAtoB),
+                        volA = Formatters.formatVolume(latest.volumeA),
+                        volB = Formatters.formatVolume(latest.volumeB),
+                    ),
+                    fontSize = 12.sp,
+                    color = ThemisColors.TextSecondary,
+                )
+                Spacer(Modifier.height(16.dp))
+                RateLineChart(
+                    entries = entries,
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = strings.recentHoursHeader,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ThemisColors.TextPrimary,
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(entries.asReversed(), key = { it.timestamp }) { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = Formatters.formatUtcHour(entry.timestamp),
+                                fontSize = 12.sp,
+                                color = ThemisColors.TextSecondary,
+                                fontFamily = ThemisMonospaceFont,
+                            )
+                            Text(
+                                text = strings.historyHourRow(
+                                    mid = Formatters.formatRate(entry.midRateAtoB),
+                                    low = Formatters.formatRate(entry.lowestRateAtoB),
+                                    high = Formatters.formatRate(entry.highestRateAtoB),
+                                    vol = Formatters.formatVolume(entry.minVolume),
+                                ),
+                                fontSize = 12.sp,
+                                color = ThemisColors.TextPrimary,
+                                fontFamily = ThemisMonospaceFont,
+                            )
+                        }
+                    }
+                }
+            }
+        }
             }
         }
     }

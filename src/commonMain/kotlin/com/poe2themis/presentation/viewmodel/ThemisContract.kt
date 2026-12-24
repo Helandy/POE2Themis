@@ -31,12 +31,14 @@ interface ThemisContract {
     data class State(
         val currentScreen: ThemisScreen = ThemisScreen.RECOMMENDATIONS,
         val preferRussian: Boolean = true,
+        /** Пользователь уже выбирал язык (сохранён в localStorage); иначе при первом запуске показывается диалог выбора. */
+        val languageChosen: Boolean = false,
         val dashboard: DashboardState = DashboardState(),
     ) : UiState
 
     sealed interface Event : UiEvent {
         data class SelectScreen(val screen: ThemisScreen) : Event
-        data object ToggleLanguage : Event
+        data class SetLanguage(val preferRussian: Boolean) : Event
         data class UpdateSettings(val settings: AppSettings) : Event
         data class SelectHistoryMarket(val marketId: String) : Event
         data class InspectStepMarket(val marketId: String) : Event

@@ -112,6 +112,11 @@ internal fun CompactFilterGroup(
             fontWeight = FontWeight.SemiBold,
             color = ThemisColors.TextSecondary,
         )
-        content()
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            content()
+        }
     }
 }

@@ -12,6 +12,8 @@ import com.poe2themis.presentation.viewmodel.ThemisScreen
 interface ThemisStrings {
     val isRussian: Boolean
     val languageToggleLabel: String
+    val languagePickerTitle: String
+    val languagePickerBody: String
 
     // Navigation
     fun screenTitle(screen: ThemisScreen): String
@@ -184,6 +186,8 @@ interface ThemisStrings {
 object RuStrings : ThemisStrings {
     override val isRussian = true
     override val languageToggleLabel = "RU"
+    override val languagePickerTitle = "Выберите язык"
+    override val languagePickerBody = "Интерфейс и названия предметов. Выбор сохранится в этом браузере."
 
     override fun screenTitle(screen: ThemisScreen) = when (screen) {
         ThemisScreen.RECOMMENDATIONS -> "Рынок"
@@ -373,6 +377,8 @@ object RuStrings : ThemisStrings {
 object EnStrings : ThemisStrings {
     override val isRussian = false
     override val languageToggleLabel = "EN"
+    override val languagePickerTitle = "Choose language"
+    override val languagePickerBody = "Interface and item names. Your choice will be remembered in this browser."
 
     override fun screenTitle(screen: ThemisScreen) = when (screen) {
         ThemisScreen.RECOMMENDATIONS -> "Market"

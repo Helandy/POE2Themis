@@ -29,10 +29,10 @@ class ThemisViewModelTest {
         val viewModel = ThemisViewModel(controller = controller, autoStart = false)
         try {
             assertEquals(ThemisScreen.RECOMMENDATIONS, viewModel.state.value.currentScreen)
-            assertTrue(viewModel.state.value.preferRussian)
+            // Начальный язык зависит от сохранённого выбора / языка браузера — не фиксируем.
 
             viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.ANALYTICS))
-            viewModel.setEvent(ThemisContract.Event.ToggleLanguage)
+            viewModel.setEvent(ThemisContract.Event.SetLanguage(preferRussian = false))
 
             assertEquals(ThemisScreen.ANALYTICS, viewModel.state.value.currentScreen)
             assertFalse(viewModel.state.value.preferRussian)

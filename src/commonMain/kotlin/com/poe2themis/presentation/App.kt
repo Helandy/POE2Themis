@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -145,14 +146,13 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
         fun Content(modifier: Modifier = Modifier) {
             Column(
                 modifier = modifier
-                    .fillMaxSize()
+                    .widthIn(max = 1680.dp)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 TopSummaryBanner(
                     state = state,
                     nowEpochSecondsFlow = viewModel.nowEpochSeconds,
                     preferRussian = preferRussian,
-                    onToggleLanguage = { viewModel.setEvent(ThemisContract.Event.ToggleLanguage) },
                     onOpenRecommendations = { viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.RECOMMENDATIONS)) },
                 )
                 Spacer(Modifier.height(10.dp))
@@ -220,10 +220,9 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                                 disabledTextColor = ThemisColors.TextSecondary,
                             ),
                         icon = {
-                            Text(
-                                text = screen.badge,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                            ScreenIcon(
+                                screen = screen,
+                                color = if (currentScreen == screen) ThemisColors.Gold else ThemisColors.TextSecondary,
                             )
                         },
                         label = {
@@ -235,8 +234,30 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                         },
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                HorizontalDivider(color = ThemisColors.Border)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = strings.languageToggleLabel,
+                    fontSize = 10.sp,
+                    color = ThemisColors.TextSecondary,
+                )
+                Spacer(Modifier.height(4.dp))
+                CompactPillToggle(
+                    text = "RU",
+                    selected = preferRussian,
+                    onClick = { viewModel.setEvent(ThemisContract.Event.SetLanguage(preferRussian = true)) },
+                )
+                Spacer(Modifier.height(4.dp))
+                CompactPillToggle(
+                    text = "EN",
+                    selected = !preferRussian,
+                    onClick = { viewModel.setEvent(ThemisContract.Event.SetLanguage(preferRussian = false)) },
+                )
             }
-                        Content(Modifier.weight(1f))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        Content()
+            }
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -249,19 +270,56 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                             Text(text = "THEMIS", color = ThemisColors.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.5.sp)
                             Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 ThemisScreen.entries.forEach { screen ->
-                                    CompactPillToggle(
-                                        text = "${screen.badge} · ${strings.screenTitle(screen)}",
-                                        selected = currentScreen == screen,
-                                        modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
-                                        onClick = { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) },
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (currentScreen == screen) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
+                                            .border(1.dp, if (currentScreen == screen) ThemisColors.GoldMuted else ThemisColors.Border, RoundedCornerShape(6.dp))
+                                            .testTag("nav_${screen.name.lowercase()}")
+                                            .clickable { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ScreenIcon(
+                                            screen = screen,
+                                            color = if (currentScreen == screen) ThemisColors.Gold else ThemisColors.TextSecondary,
+                                            sizeDp = 18,
+                                        )
+                                        Text(
+                                            text = strings.screenTitle(screen),
+                                            fontSize = 12.sp,
+                                            fontWeight = if (currentScreen == screen) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (currentScreen == screen) ThemisColors.Gold else ThemisColors.TextPrimary,
+                                        )
+                                    }
                                 }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                CompactPillToggle(
+                                    text = "RU",
+                                    selected = preferRussian,
+                                    onClick = { viewModel.setEvent(ThemisContract.Event.SetLanguage(preferRussian = true)) },
+                                )
+                                CompactPillToggle(
+                                    text = "EN",
+                                    selected = !preferRussian,
+                                    onClick = { viewModel.setEvent(ThemisContract.Event.SetLanguage(preferRussian = false)) },
+                                )
                             }
                         }
                         HorizontalDivider(color = ThemisColors.Border)
-                        Content(Modifier.weight(1f))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                            Content()
+                        }
                     }
                 }
+                        }
+            if (!uiState.languageChosen) {
+                LanguagePickerDialog(
+                    initialPreferRussian = preferRussian,
+                    onSelect = { viewModel.setEvent(ThemisContract.Event.SetLanguage(it)) },
+                )
             }
         }
     }

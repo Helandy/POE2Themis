@@ -131,6 +131,20 @@ actual fun currentEpochSeconds(): Long = (jsNowEpochMillis() / 1000.0).toLong()
 actual fun localTimezoneOffsetSeconds(epochSeconds: Long): Int =
     -jsTimezoneOffsetMinutes(epochSeconds.toDouble() * 1000.0) * 60
 
+@JsFun(
+    """() => {
+        try {
+            if (typeof navigator !== 'undefined' && navigator.language) {
+                return navigator.language.toLowerCase().startsWith('ru');
+            }
+        } catch (e) {}
+        return null;
+    }"""
+)
+private external fun jsBrowserLanguageIsRussian(): Boolean?
+
+actual fun browserLanguageIsRussian(): Boolean? = jsBrowserLanguageIsRussian()
+
 actual fun readStorageItem(key: String): String? {
     val fromLs = jsReadLocalStorage(key)
     if (fromLs.isNotEmpty()) return fromLs

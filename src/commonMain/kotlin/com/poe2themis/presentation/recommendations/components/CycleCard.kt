@@ -255,9 +255,9 @@ internal fun CycleCard(
                             CopyIconButton(textToCopy = toName)
                         }
 
-                        // Ratio (fixed width, single line)
+                        // Ratio (fluid share of the row, single line)
                         Row(
-                            modifier = Modifier.width(142.dp),
+                            modifier = Modifier.weight(1.2f),
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -298,7 +298,7 @@ internal fun CycleCard(
                             fontFamily = ThemisMonospaceFont,
                             textAlign = TextAlign.End,
                             maxLines = 1,
-                            modifier = Modifier.width(74.dp),
+                            modifier = Modifier.weight(1f),
                         )
 
                         // Spread (single line!)
@@ -309,7 +309,7 @@ internal fun CycleCard(
                             fontFamily = ThemisMonospaceFont,
                             textAlign = TextAlign.End,
                             maxLines = 1,
-                            modifier = Modifier.width(72.dp),
+                            modifier = Modifier.weight(1f),
                         )
 
                         // Gold fee
@@ -321,7 +321,7 @@ internal fun CycleCard(
                             fontWeight = if (stepGoldFee > 0) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.End,
                             maxLines = 1,
-                            modifier = Modifier.width(96.dp),
+                            modifier = Modifier.weight(1.3f),
                         )
 
                         Text(
@@ -331,7 +331,7 @@ internal fun CycleCard(
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.End,
                             maxLines = 1,
-                            modifier = Modifier.width(56.dp),
+                            modifier = Modifier.weight(0.8f),
                         )
                     }
 

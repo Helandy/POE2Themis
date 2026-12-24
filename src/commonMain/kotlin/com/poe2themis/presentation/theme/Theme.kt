@@ -61,6 +61,7 @@ object ThemisBreakpoints {
     val CompactNav = 880.dp
     val CompactCategories = 860.dp
     val CompactBanner = 720.dp
+    val Wide = 1400.dp
 }
 
 private val ThemisDarkColorScheme = darkColorScheme(

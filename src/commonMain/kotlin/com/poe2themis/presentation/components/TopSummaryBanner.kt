@@ -116,7 +116,6 @@ internal fun TopSummaryBanner(
     state: DashboardState,
     nowEpochSecondsFlow: StateFlow<Long>,
     preferRussian: Boolean,
-    onToggleLanguage: () -> Unit,
     onOpenRecommendations: () -> Unit,
 ) {
     val strings = LocalThemisStrings.current
@@ -181,28 +180,11 @@ internal fun TopSummaryBanner(
                 )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CompactPillToggle(
-                        text = "RU",
-                        selected = preferRussian,
-                        onClick = { if (!preferRussian) onToggleLanguage() },
-                    )
-                    CompactPillToggle(
-                        text = "EN",
-                        selected = !preferRussian,
-                        onClick = { if (preferRussian) onToggleLanguage() },
-                    )
-                }
-                state.nextPollEpochSeconds?.let { nextPoll ->
-                    CountdownText(
-                        nextPollEpochSeconds = nextPoll,
-                        nowEpochSecondsFlow = nowEpochSecondsFlow,
-                    )
-                }
+            state.nextPollEpochSeconds?.let { nextPoll ->
+                CountdownText(
+                    nextPollEpochSeconds = nextPoll,
+                    nowEpochSecondsFlow = nowEpochSecondsFlow,
+                )
             }
         }
 

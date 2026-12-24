@@ -6,8 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import com.poe2themis.platform.browserLanguageIsRussian
 import com.poe2themis.platform.copyTextToClipboard
 import com.poe2themis.platform.currentEpochSeconds
+import com.poe2themis.platform.readStorageItem
+import com.poe2themis.platform.writeStorageItem
 import com.poe2themis.presentation.mvi.BaseViewModel
 import com.poe2themis.presentation.mvi.NoEffect
 import com.poe2themis.scheduler.AppController
@@ -30,7 +33,11 @@ class ThemisViewModel(
     private val controller: AppController = AppController(),
     autoStart: Boolean = true,
 ) : BaseViewModel<ThemisContract.State, ThemisContract.Event, NoEffect>(
-        initialState = ThemisContract.State(dashboard = controller.state.value),
+        initialState = ThemisContract.State(
+            preferRussian = initialPreferRussian(),
+            languageChosen = hasStoredLanguage(),
+            dashboard = controller.state.value,
+        ),
     ) {
 
     // Отдельный scope на Dispatchers.Default (как в исходной реализации): подписка на
@@ -78,7 +85,10 @@ class ThemisViewModel(
                     setState { copy(currentScreen = event.screen) }
                 }
             }
-            ThemisContract.Event.ToggleLanguage -> setState { copy(preferRussian = !preferRussian) }
+            is ThemisContract.Event.SetLanguage -> {
+                writeStorageItem(LANGUAGE_STORAGE_KEY, if (event.preferRussian) "ru" else "en")
+                setState { copy(preferRussian = event.preferRussian, languageChosen = true) }
+            }
             is ThemisContract.Event.UpdateSettings -> controller.updateSettings(event.settings)
             is ThemisContract.Event.SelectHistoryMarket -> controller.selectHistoryMarket(event.marketId)
             is ThemisContract.Event.InspectStepMarket -> controller.inspectStepMarket(event.marketId)
@@ -147,6 +157,19 @@ class ThemisViewModel(
     }
 
     companion object {
+        private const val LANGUAGE_STORAGE_KEY = "poe2themis.language.v1"
+
+        private fun hasStoredLanguage(): Boolean =
+            readStorageItem(LANGUAGE_STORAGE_KEY) in setOf("ru", "en")
+
+        /** Сохранённый выбор важнее языка браузера; при первом запуске предвыбираем язык браузера. */
+        private fun initialPreferRussian(): Boolean =
+            when (readStorageItem(LANGUAGE_STORAGE_KEY)) {
+                "ru" -> true
+                "en" -> false
+                else -> browserLanguageIsRussian() ?: true
+            }
+
         /** Фабрика для composable `viewModel()`: корневой VM без явного конструктора. */
         fun factory(autoStart: Boolean = true): androidx.lifecycle.ViewModelProvider.Factory =
             object : androidx.lifecycle.ViewModelProvider.Factory {

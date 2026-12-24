@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -130,7 +131,8 @@ internal fun ExcludedCurrenciesDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .width(460.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 460.dp)
                 .height(520.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ThemisColors.Surface)

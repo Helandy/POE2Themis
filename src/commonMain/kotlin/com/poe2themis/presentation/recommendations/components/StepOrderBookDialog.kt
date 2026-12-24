@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -126,7 +127,8 @@ internal fun StepOrderBookDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 560.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(ThemisColors.Surface)
                 .border(1.dp, ThemisColors.GoldMuted, RoundedCornerShape(12.dp))

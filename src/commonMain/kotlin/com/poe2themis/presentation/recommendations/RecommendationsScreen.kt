@@ -220,11 +220,12 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val compactCategories = maxWidth < ThemisBreakpoints.CompactCategories
+    val wideSidebar = maxWidth >= ThemisBreakpoints.Wide
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Left category sidebar inspired by PoE 2 Currency Exchange
         if (!compactCategories) Column(
             modifier = Modifier
-                .width(196.dp)
+                .width(if (wideSidebar) 232.dp else 196.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(10.dp))
                 .background(ThemisColors.Surface)
@@ -331,54 +332,52 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                     .sortedBy { resolveItemName(it, state.itemMatcher, state.catalog, preferRussian).lowercase() }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = strings.marketTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ThemisColors.TextPrimary,
+                    )
+                    if (viewMode == MarketViewMode.CYCLES) {
                         Text(
-                            text = strings.marketTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ThemisColors.TextPrimary,
+                            text = activeModeHint,
+                            fontSize = 11.sp,
+                            color = ThemisColors.GoldMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 12.dp),
+                            textAlign = TextAlign.End,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            CompactPillToggle(
-                                text = "${strings.viewModeCycles} (${cyclesByCategory.size})",
-                                selected = viewMode == MarketViewMode.CYCLES,
-                                onClick = { viewMode = MarketViewMode.CYCLES },
-                            )
-                            CompactPillToggle(
-                                text = "${strings.viewModeBuySell} (${quotesByCategory.size})",
-                                selected = viewMode == MarketViewMode.BUY_SELL,
-                                onClick = { viewMode = MarketViewMode.BUY_SELL },
-                            )
-                        }
                     }
-                    val windowSubtitle = when (state.settings.timeWindow) {
-                        TimeWindow.HOUR_1 -> strings.windowSubtitle1h
-                        TimeWindow.HOURS_24 -> strings.windowSubtitle24h(state.loadedHoursInWindow)
-                    }
-                    Text(
-                        text = windowSubtitle,
-                        fontSize = 11.sp,
-                        color = ThemisColors.TextSecondary,
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CompactPillToggle(
+                        text = "${strings.viewModeCycles} (${cyclesByCategory.size})",
+                        selected = viewMode == MarketViewMode.CYCLES,
+                        onClick = { viewMode = MarketViewMode.CYCLES },
+                    )
+                    CompactPillToggle(
+                        text = "${strings.viewModeBuySell} (${quotesByCategory.size})",
+                        selected = viewMode == MarketViewMode.BUY_SELL,
+                        onClick = { viewMode = MarketViewMode.BUY_SELL },
                     )
                 }
-                if (viewMode == MarketViewMode.CYCLES) {
-                    Text(
-                        text = activeModeHint,
-                        fontSize = 11.sp,
-                        color = ThemisColors.GoldMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val windowSubtitle = when (state.settings.timeWindow) {
+                    TimeWindow.HOUR_1 -> strings.windowSubtitle1h
+                    TimeWindow.HOURS_24 -> strings.windowSubtitle24h(state.loadedHoursInWindow)
                 }
+                Text(
+                    text = windowSubtitle,
+                    fontSize = 11.sp,
+                    color = ThemisColors.TextSecondary,
+                )
             }
             Spacer(Modifier.height(10.dp))
 

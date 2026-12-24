@@ -10,6 +10,9 @@ expect fun currentEpochSeconds(): Long
  */
 expect fun localTimezoneOffsetSeconds(epochSeconds: Long): Int
 
+/** Язык браузера (`navigator.language`): `true` — русский (`ru*`), `false` — прочий; `null`, если недоступно. */
+expect fun browserLanguageIsRussian(): Boolean?
+
 expect fun readStorageItem(key: String): String?
 
 expect fun writeStorageItem(key: String, value: String)
