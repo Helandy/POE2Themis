@@ -1,0 +1,135 @@
+package com.poe2themis.presentation.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.poe2themis.data.remote.PoeNinjaCatalog
+import com.poe2themis.data.settings.AppSettings
+import com.poe2themis.domain.analytics.LeagueMechanicSummary
+import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
+import com.poe2themis.domain.catalog.ItemNameMatcher
+import com.poe2themis.domain.model.ArbitrageCycle
+import com.poe2themis.domain.model.ArbitrageEdge
+import com.poe2themis.domain.model.CurrencyCategories
+import com.poe2themis.domain.model.CurrencyNames
+import com.poe2themis.domain.model.MarketCategory
+import com.poe2themis.domain.model.MarketEntry
+import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PriceAnomaly
+import com.poe2themis.domain.model.RateMode
+import com.poe2themis.domain.model.SpreadOpportunity
+import com.poe2themis.domain.model.SyncStatus
+import com.poe2themis.domain.model.TimeWindow
+import com.poe2themis.platform.copyTextToClipboard
+import com.poe2themis.platform.currentEpochSeconds
+import com.poe2themis.presentation.LocalIconAccessor
+import com.poe2themis.presentation.components.*
+import com.poe2themis.presentation.i18n.EnStrings
+import com.poe2themis.presentation.i18n.LocalThemisStrings
+import com.poe2themis.presentation.i18n.RuStrings
+import com.poe2themis.presentation.theme.ThemisColors
+import com.poe2themis.presentation.theme.ThemisMonospaceFont
+import com.poe2themis.presentation.theme.ThemisTheme
+import com.poe2themis.presentation.util.Formatters
+import com.poe2themis.presentation.utils.*
+import com.poe2themis.presentation.viewmodel.ThemisScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+@Composable
+internal fun CurrencyBadgeIcon(rawId: String, sizeDp: Int = 18) {
+    val id = rawId.lowercase()
+    val style = when {
+        "addmodtorare" in id || "exalt" in id -> BadgeStyle("Ex", Color(0xFF3E3019), Color(0xFFF5CA6C))
+        "rerollrare" in id || "chaos" in id -> BadgeStyle("Ch", Color(0xFF35281C), Color(0xFFE0B46E))
+        "modvalues" in id || "divine" in id -> BadgeStyle("Dv", Color(0xFF3A3528), Color(0xFFF5E6C4))
+        "upgrademagictorare" in id || "regal" in id -> BadgeStyle("Rg", Color(0xFF203247), Color(0xFF7FB8FF))
+        "upgradetorare" in id || "alchemy" in id -> BadgeStyle("Al", Color(0xFF332D1B), Color(0xFFD9BE68))
+        "removemod" in id || "annul" in id -> BadgeStyle("An", Color(0xFF2C2C38), Color(0xFFBFC4E0))
+        "corrupt" in id || "vaal" in id -> BadgeStyle("Va", Color(0xFF421C1C), Color(0xFFFF6E6E))
+        "duplicate" in id || "mirror" in id -> BadgeStyle("Mr", Color(0xFF1F3842), Color(0xFF8BE8FF))
+        else -> {
+            val cat = CurrencyCategories.categoriesOf(rawId).firstOrNull() ?: MarketCategory.CURRENCY
+            categoryBadgeStyle(cat)
+        }
+    }
+    Box(
+        modifier = Modifier
+            .width(sizeDp.dp)
+            .height(sizeDp.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(style.bg)
+            .border(1.dp, style.fg.copy(alpha = 0.5f), RoundedCornerShape(4.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = style.symbol,
+            color = style.fg,
+            fontSize = if (style.symbol.length > 1) 8.sp else 10.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}

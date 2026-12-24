@@ -23,7 +23,6 @@ import com.poe2themis.domain.model.SpreadOpportunity
 import com.poe2themis.domain.model.SyncStatus
 import com.poe2themis.domain.model.TimeWindow
 import com.poe2themis.platform.currentEpochSeconds
-import com.poe2themis.presentation.util.decodeImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,31 +74,26 @@ class AppController(
     private val aggregator: MarketAggregator = MarketAggregator(),
 ) : AutoCloseable {
 
-    private val iconMemoryCache = HashMap<String, ImageBitmap>()
     private val loadedGlobalHours = HashSet<Long>()
     private var latestManifest: MarketDataManifestDto? = null
-    private var backgroundHistoryJob: Job? = null
-
-    private var cachedHistoryKey: Triple<String, Long, Int>? = null
-    private var cachedHistoryMidRates: Map<String, List<Double>> = emptyMap()
-    private var cachedCyclesKey: CyclesCacheKey? = null
-    private var cachedCyclesByMode: Map<RateMode, List<ArbitrageCycle>> = emptyMap()
-
-    private data class CyclesCacheKey(
-        val league: String,
-        val timestamp: Long?,
-        val timeWindow: TimeWindow,
-        val minPairVolume: Long,
-        val minProfitPercent: Double,
-        val maxCycleLength: Int,
-        val excludedCurrenciesRaw: String,
-        val marketCount: Int,
-        val catalogSize: Int,
-        val matcherSize: Int,
-    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var schedulerJob: Job? = null
+
+    private val computationCache = MarketComputationCache()
+    private val iconLoader = IconLoader(poeNinjaClient)
+    private val historyPrefetcher = HistoryPrefetcher(
+        apiClient = apiClient,
+        store = store,
+        loadedGlobalHours = loadedGlobalHours,
+        scope = scope,
+        onComplete = {
+            if (_state.value.status !is SyncStatus.Syncing) {
+                val cur = _state.value.settings
+                reloadAndRecomputeForWindow(cur.league, cur.timeWindow)
+            }
+        },
+    )
 
     private val initialSettings = settingsRepository.load()
     private val bundledMatcher = ItemNameMatcher.loadBundled()
@@ -127,16 +121,9 @@ class AppController(
         }
     }
 
-    fun getCachedIconBitmap(iconPath: String): ImageBitmap? = iconMemoryCache[iconPath]
+    fun getCachedIconBitmap(iconPath: String): ImageBitmap? = iconLoader.getCached(iconPath)
 
-    suspend fun loadIconBitmap(iconPath: String): ImageBitmap? {
-        if (iconPath.isBlank()) return null
-        iconMemoryCache[iconPath]?.let { return it }
-        val bytes = poeNinjaClient.fetchIconBytes(iconPath) ?: return null
-        val bitmap = decodeImageBitmap(bytes) ?: return null
-        iconMemoryCache[iconPath] = bitmap
-        return bitmap
-    }
+    suspend fun loadIconBitmap(iconPath: String): ImageBitmap? = iconLoader.load(iconPath)
 
     private suspend fun ensureBundledCatalogLoaded() {
         if (_state.value.itemMatcher.items.isNotEmpty()) return
@@ -390,51 +377,8 @@ class AppController(
         reloadAndRecomputeForWindow(league, _state.value.settings.timeWindow)
     }
 
-    /**
-     * В фоне без блокировки интерфейса подгружает оставшиеся часы (до 72ч) из `manifest.json`,
-     * чтобы графики истории, стакан шага и детектор 48ч-аномалий имели полную выборку.
-     */
     private fun startBackgroundHistoryPrefetch(allTimestamps: List<Long>) {
-        if (backgroundHistoryJob?.isActive == true) return
-        val remaining = allTimestamps
-            .sortedDescending()
-            .take(72)
-            .filter { it !in loadedGlobalHours }
-        if (remaining.isEmpty()) return
-
-        backgroundHistoryJob = scope.launch {
-            // Очищаем устаревшие часовые снимки за пределами окна 72ч в браузерном Cache API.
-            apiClient.pruneStaticHourCache(allTimestamps.sortedDescending().take(72))
-
-            val semaphore = Semaphore(MAX_CONCURRENT_HOUR_FETCHES)
-            var addedAny = false
-            for (batch in remaining.chunked(MAX_CONCURRENT_HOUR_FETCHES * 2)) {
-                if (!isActive) return@launch
-                val fetched = coroutineScope {
-                    batch
-                        .filter { it !in loadedGlobalHours }
-                        .map { ts ->
-                            async {
-                                semaphore.withPermit {
-                                    ts to apiClient.fetchStaticHourEntries(ts).getOrNull()
-                                }
-                            }
-                        }
-                        .awaitAll()
-                }
-                for ((ts, entries) in fetched) {
-                    if (entries != null) {
-                        store.saveMarkets(entries)
-                        loadedGlobalHours += ts
-                        addedAny = true
-                    }
-                }
-            }
-            if (addedAny && _state.value.status !is SyncStatus.Syncing) {
-                val cur = _state.value.settings
-                reloadAndRecomputeForWindow(cur.league, cur.timeWindow)
-            }
-        }
+        historyPrefetcher.start(allTimestamps)
     }
 
     private fun reloadAndRecomputeForWindow(league: String, window: TimeWindow) {
@@ -493,9 +437,7 @@ class AppController(
             catalogSize = currentCatalog.size,
             matcherSize = currentMatcher.items.size,
         )
-        val cyclesByMode = if (cachedCyclesKey == cyclesCacheKey && cachedCyclesByMode.isNotEmpty()) {
-            cachedCyclesByMode
-        } else {
+        val cyclesByMode = computationCache.cycles(cyclesCacheKey) {
             RateMode.entries.associateWith { mode ->
                 arbitrageFinder.findCycles(
                     markets = filtered,
@@ -503,9 +445,6 @@ class AppController(
                     minProfitPercent = settings.minProfitPercent,
                     maxCycleLength = settings.maxCycleLength,
                 )
-            }.also {
-                cachedCyclesKey = cyclesCacheKey
-                cachedCyclesByMode = it
             }
         }
         val cycles = cyclesByMode[settings.rateMode].orEmpty()
@@ -523,17 +462,12 @@ class AppController(
 
         val anomalies = if (timestamp != null) {
             val historyKey = Triple(settings.league, timestamp, loadedGlobalHours.size)
-            val historyMap = if (cachedHistoryKey == historyKey) {
-                cachedHistoryMidRates
-            } else {
+            val historyMap = computationCache.historicalMidRates(historyKey) {
                 store.loadHistoricalMidRatesByMarket(
                     league = settings.league,
                     beforeTimestamp = timestamp,
                     lookbackHours = 48,
-                ).also {
-                    cachedHistoryKey = historyKey
-                    cachedHistoryMidRates = it
-                }
+                )
             }
             analyzer.findPriceAnomalies(
                 currentMarkets = filtered,
@@ -593,7 +527,7 @@ class AppController(
 
     override fun close() {
         schedulerJob?.cancel()
-        backgroundHistoryJob?.cancel()
+        historyPrefetcher.cancel()
         scope.cancel()
         apiClient.close()
         poeNinjaClient.close()

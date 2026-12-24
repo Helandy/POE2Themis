@@ -36,40 +36,6 @@
 
 ---
 
-## Архитектура
-
-```text
-src/
-├── commonMain/kotlin/com/poe2themis/
-│   ├── data/
-│   │   ├── local/        # MarketStore (in-memory хранилище часовых срезов)
-│   │   ├── mapper/       # Преобразование DTO ↔ domain
-│   │   ├── remote/       # DTO, клиенты статических снимков и каталога poe.ninja
-│   │   └── settings/     # AppSettings и SettingsRepository (localStorage)
-│   ├── domain/
-│   │   ├── algorithm/    # BellmanFordArbitrageFinder
-│   │   ├── analytics/    # MarketAggregator, MarketAnalyzer, LeagueMechanicsAnalyzer
-│   │   ├── catalog/      # ItemNameMatcher
-│   │   ├── filter/       # MarketVolumeFilter
-│   │   └── model/        # Доменные модели и словари категорий
-│   ├── platform/         # expect-функции (время, storage, clipboard, URL ассетов, HTTP)
-│   ├── presentation/
-│   │   ├── theme/        # Палитра ThemisColors и шрифтовая тема
-│   │   ├── util/         # Форматтеры и декодер изображений
-│   │   ├── viewmodel/    # ThemisUiState, ThemisScreen, ThemisViewModel
-│   │   └── App.kt        # Compose UI всех разделов
-│   └── scheduler/        # AppController (синхронизация, кэш расчётов и планировщик)
-├── wasmJsMain/
-│   ├── kotlin/           # Main.kt и actual-реализации для браузера
-│   └── resources/        # index.html, item_catalog.json, icons/
-└── commonTest/kotlin/    # Юнит- и интеграционные тесты (запускаются в headless-браузере)
-scripts/
-├── download_fonts.py     # Загрузка OFL-шрифтов (Noto Sans, JetBrains Mono, Symbols, Runic, Math)
-└── update_market_data.py # Почасовой сбор и сжатие данных GGG и poe.ninja
-```
-
----
-
 ## Локальный запуск
 
 ### Требования
