@@ -50,6 +50,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -82,6 +83,9 @@ import com.poe2themis.domain.model.SyncStatus
 import com.poe2themis.domain.model.TimeWindow
 import com.poe2themis.platform.copyTextToClipboard
 import com.poe2themis.platform.currentEpochSeconds
+import com.poe2themis.presentation.i18n.EnStrings
+import com.poe2themis.presentation.i18n.LocalThemisStrings
+import com.poe2themis.presentation.i18n.RuStrings
 import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
@@ -114,7 +118,11 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
         )
     }
 
-    CompositionLocalProvider(LocalIconAccessor provides iconAccessor) {
+    val strings = if (preferRussian) RuStrings else EnStrings
+    CompositionLocalProvider(
+        LocalIconAccessor provides iconAccessor,
+        LocalThemisStrings provides strings,
+    ) {
     ThemisTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -125,7 +133,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                     containerColor = ThemisColors.Surface,
                     modifier = Modifier.fillMaxHeight().width(104.dp),
                 ) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                     AppLogo(sizeDp = 56)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -140,7 +148,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                         color = ThemisColors.TextSecondary,
                         fontSize = 11.sp,
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                     ThemisScreen.entries.forEach { screen ->
                         NavigationRailItem(
                             selected = currentScreen == screen,
@@ -155,7 +163,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                             },
                             label = {
                                 Text(
-                                    text = screen.title,
+                                    text = strings.screenTitle(screen),
                                     fontSize = 10.sp,
                                     maxLines = 2,
                                 )
@@ -168,7 +176,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(16.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     TopSummaryBanner(
                         state = state,
@@ -177,7 +185,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                         onToggleLanguage = viewModel::toggleLanguage,
                         onOpenRecommendations = { viewModel.selectScreen(ThemisScreen.RECOMMENDATIONS) },
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     when (currentScreen) {
                         ThemisScreen.RECOMMENDATIONS -> RecommendationsScreen(
@@ -214,13 +222,11 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
 private fun AppLogo(sizeDp: Int = 56) {
     val accessor = LocalIconAccessor.current
     val logoPath = "logo.png"
+    LaunchedEffect(accessor) {
+        accessor?.request(logoPath)
+    }
     val logoFlow = remember(accessor) {
-        if (accessor != null) {
-            accessor.request(logoPath)
-            accessor.icons.map { it[logoPath] }.distinctUntilChanged()
-        } else {
-            null
-        }
+        accessor?.icons?.map { it[logoPath] }?.distinctUntilChanged()
     }
     val bitmap by (logoFlow?.collectAsState(initial = accessor?.icons?.value?.get(logoPath))
         ?: remember { mutableStateOf<ImageBitmap?>(null) })
@@ -229,6 +235,7 @@ private fun AppLogo(sizeDp: Int = 56) {
         Image(
             bitmap = bitmap!!,
             contentDescription = "POE2Themis",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .width(sizeDp.dp)
                 .height(sizeDp.dp)
@@ -244,12 +251,14 @@ private fun CountdownText(
     nextPollEpochSeconds: Long,
     nowEpochSecondsFlow: StateFlow<Long>,
 ) {
+    val strings = LocalThemisStrings.current
     val nowEpochSeconds by nowEpochSecondsFlow.collectAsState()
     Text(
-        text = "Автообновление через ${Formatters.formatCountdown(nextPollEpochSeconds - nowEpochSeconds)}",
-        fontSize = 12.sp,
+        text = strings.countdown(Formatters.formatCountdown(nextPollEpochSeconds - nowEpochSeconds)),
+        fontSize = 11.sp,
         color = ThemisColors.TextSecondary,
         fontFamily = ThemisMonospaceFont,
+        maxLines = 1,
     )
 }
 
@@ -261,64 +270,84 @@ private fun TopSummaryBanner(
     onToggleLanguage: () -> Unit,
     onOpenRecommendations: () -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     val bestCycle = state.recommendations.firstOrNull()
     val isSyncing = state.status is SyncStatus.Syncing
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(ThemisColors.Surface)
-            .border(1.dp, ThemisColors.Border, RoundedCornerShape(12.dp))
-            .padding(16.dp),
+            .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    text = "Сводка · ${state.settings.league}",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = strings.summaryTitle(state.settings.league),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = ThemisColors.TextPrimary,
+                    maxLines = 1,
                 )
-                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "·",
+                    fontSize = 12.sp,
+                    color = ThemisColors.TextSecondary.copy(alpha = 0.6f),
+                )
                 val statusText = when (val s = state.status) {
-                    SyncStatus.Idle -> "Ожидание первой синхронизации"
+                    SyncStatus.Idle -> strings.statusIdle
                     is SyncStatus.Syncing -> s.message
                     is SyncStatus.Success ->
-                        "Час: ${Formatters.formatUtcHour(s.timestamp)} · " +
-                            "пар: ${s.filteredMarkets}/${s.totalMarkets} · " +
-                            "режим: ${state.settings.rateMode.label}"
-                    is SyncStatus.Error -> "Ошибка: ${s.message}"
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.width(12.dp).height(12.dp),
-                            strokeWidth = 1.8.dp,
-                            color = ThemisColors.Gold,
+                        strings.statusSuccess(
+                            utcHour = Formatters.formatUtcHour(s.timestamp),
+                            filtered = s.filteredMarkets,
+                            total = s.totalMarkets,
+                            modeLabel = strings.rateModeLabel(state.settings.rateMode),
                         )
-                    }
-                    Text(
-                        text = statusText,
-                        fontSize = 12.sp,
-                        color = if (state.status is SyncStatus.Error) ThemisColors.Danger else ThemisColors.TextSecondary,
+                    is SyncStatus.Error -> strings.statusError(s.message)
+                }
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.width(10.dp).height(10.dp),
+                        strokeWidth = 1.6.dp,
+                        color = ThemisColors.Gold,
                     )
                 }
+                Text(
+                    text = statusText,
+                    fontSize = 11.sp,
+                    color = if (state.status is SyncStatus.Error) ThemisColors.Danger else ThemisColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilterChip(
-                    selected = preferRussian,
-                    onClick = onToggleLanguage,
-                    label = { Text(if (preferRussian) "RU" else "EN", fontWeight = FontWeight.Bold) },
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CompactPillToggle(
+                        text = "RU",
+                        selected = preferRussian,
+                        onClick = { if (!preferRussian) onToggleLanguage() },
+                    )
+                    CompactPillToggle(
+                        text = "EN",
+                        selected = !preferRussian,
+                        onClick = { if (preferRussian) onToggleLanguage() },
+                    )
+                }
                 state.nextPollEpochSeconds?.let { nextPoll ->
                     CountdownText(
                         nextPollEpochSeconds = nextPoll,
@@ -328,42 +357,40 @@ private fun TopSummaryBanner(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = ThemisColors.Border)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SummaryMetricCard(
-                title = "Найдено связок",
+                title = strings.summaryCycles,
                 value = state.recommendations.size.toString(),
                 accent = if (state.recommendations.isNotEmpty()) ThemisColors.Profit else ThemisColors.TextSecondary,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(0.75f),
             )
             SummaryMetricCard(
-                title = "Лучшая связка",
+                title = strings.summaryBest,
                 value = bestCycle?.let { Formatters.formatPercent(it.profitPercent, withSign = true) } ?: "—",
-                subtitle = bestCycle?.let { formatCycleChain(it, state.itemMatcher, state.catalog, preferRussian) } ?: "Нет прибыльных циклов",
+                subtitle = bestCycle?.let { formatCycleChain(it, state.itemMatcher, state.catalog, preferRussian) } ?: strings.summaryNoCycles,
                 accent = if (bestCycle != null) ThemisColors.Profit else ThemisColors.TextSecondary,
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(2.35f)
                     .clickable(enabled = bestCycle != null, onClick = onOpenRecommendations),
             )
             SummaryMetricCard(
-                title = "Широкий спред",
+                title = strings.summarySpread,
                 value = state.spreadOpportunities.size.toString(),
                 subtitle = "≥ ${Formatters.formatPercent(state.settings.minSpreadPercent)}",
                 accent = ThemisColors.Warning,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(0.9f),
             )
             SummaryMetricCard(
-                title = "Аномалии",
+                title = strings.summaryAnomalies,
                 value = state.priceAnomalies.size.toString(),
                 subtitle = "≥ ${Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)}",
                 accent = ThemisColors.Gold,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(0.95f),
             )
         }
     }
@@ -377,25 +404,32 @@ private fun SummaryMetricCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
-    Column(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(ThemisColors.SurfaceVariant)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text = title, fontSize = 11.sp, color = ThemisColors.TextSecondary)
-        Spacer(Modifier.height(2.dp))
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            color = ThemisColors.TextSecondary,
+            maxLines = 1,
+        )
         Text(
             text = value,
-            fontSize = 18.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = accent,
             fontFamily = ThemisMonospaceFont,
+            maxLines = 1,
         )
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 color = ThemisColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -562,6 +596,7 @@ private fun RecommendationsScreen(
     onInspectStep: (String) -> Unit,
     onDismissStep: () -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     var viewMode by remember { mutableStateOf(MarketViewMode.CYCLES) }
     var selectedStepCount by remember { mutableStateOf<Int?>(null) }
     var selectedCategory by remember { mutableStateOf(MarketCategory.ALL) }
@@ -652,7 +687,7 @@ private fun RecommendationsScreen(
         }
     }
     val volumePresets = listOf(
-        0L to "Любой",
+        0L to strings.filterAny,
         50L to "≥ 50",
         100L to "≥ 100",
         500L to "≥ 500",
@@ -660,14 +695,14 @@ private fun RecommendationsScreen(
         5000L to "≥ 5 000",
     )
     val goldFeePresets = listOf(
-        0L to "Любое",
+        0L to strings.filterAnyFee,
         500L to "≤ 500",
         1000L to "≤ 1 000",
         2500L to "≤ 2 500",
         5000L to "≤ 5 000",
     )
     val profitPresets = listOf(
-        0.0 to "Любой",
+        0.0 to strings.filterAny,
         3.0 to "≥ 3%",
         5.0 to "≥ 5%",
         10.0 to "≥ 10%",
@@ -687,7 +722,7 @@ private fun RecommendationsScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = "Категории",
+                text = strings.categoriesHeader,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = ThemisColors.Gold,
@@ -719,7 +754,7 @@ private fun RecommendationsScreen(
                     ) {
                         CategoryBadgeIcon(category = category, sizeDp = 18)
                         Text(
-                            text = category.label,
+                            text = strings.categoryLabel(category),
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = when {
@@ -742,11 +777,7 @@ private fun RecommendationsScreen(
         }
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            val activeModeHint = when (state.settings.rateMode) {
-                RateMode.CONSERVATIVE -> "Худший курс часа — минимум риска (только треугольные связки)"
-                RateMode.MID -> "Среднее min/max — баланс (для пары A→B→A всегда 0%)"
-                RateMode.AGGRESSIVE -> "Лучший курс со срезом 10% сверху от выбросов — флип спреда A→B→A"
-            }
+            val activeModeHint = strings.rateModeHint(state.settings.rateMode)
             val excludedSet = remember(state.settings.excludedCurrenciesRaw) {
                 state.settings.excludedCurrencies
             }
@@ -771,27 +802,27 @@ private fun RecommendationsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Рынок",
+                            text = strings.marketTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = ThemisColors.TextPrimary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             CompactPillToggle(
-                                text = "${MarketViewMode.CYCLES.label} (${cyclesByCategory.size})",
+                                text = "${strings.viewModeCycles} (${cyclesByCategory.size})",
                                 selected = viewMode == MarketViewMode.CYCLES,
                                 onClick = { viewMode = MarketViewMode.CYCLES },
                             )
                             CompactPillToggle(
-                                text = "${MarketViewMode.BUY_SELL.label} (${quotesByCategory.size})",
+                                text = "${strings.viewModeBuySell} (${quotesByCategory.size})",
                                 selected = viewMode == MarketViewMode.BUY_SELL,
                                 onClick = { viewMode = MarketViewMode.BUY_SELL },
                             )
                         }
                     }
                     val windowSubtitle = when (state.settings.timeWindow) {
-                        TimeWindow.HOUR_1 -> "Оценка по последнему завершённому часу · без комиссии в золоте и живого стакана"
-                        TimeWindow.HOURS_24 -> "Срезано 10% выбросов (P10/P90) и суммарный объём за 24ч · загружено ${state.loadedHoursInWindow}/24 ч"
+                        TimeWindow.HOUR_1 -> strings.windowSubtitle1h
+                        TimeWindow.HOURS_24 -> strings.windowSubtitle24h(state.loadedHoursInWindow)
                     }
                     Text(
                         text = windowSubtitle,
@@ -826,10 +857,10 @@ private fun RecommendationsScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CompactFilterGroup(label = "Период") {
+                    CompactFilterGroup(label = strings.filterPeriod) {
                         TimeWindow.entries.forEach { window ->
                             CompactPillToggle(
-                                text = window.label,
+                                text = strings.timeWindowLabel(window),
                                 selected = state.settings.timeWindow == window,
                                 onClick = {
                                     if (state.settings.timeWindow != window) {
@@ -840,10 +871,11 @@ private fun RecommendationsScreen(
                         }
                     }
 
-                    CompactFilterGroup(label = "Валюта") {
+                    CompactFilterGroup(label = strings.filterCurrency) {
                         QuoteCurrencyFilter.entries.forEach { filter ->
+                            val label = if (filter == QuoteCurrencyFilter.ALL) strings.filterCurrencyAll else filter.label
                             CompactPillToggle(
-                                text = filter.label,
+                                text = label,
                                 selected = quoteCurrencyFilter == filter,
                                 onClick = { quoteCurrencyFilter = filter },
                             )
@@ -851,38 +883,28 @@ private fun RecommendationsScreen(
                     }
 
                     if (viewMode == MarketViewMode.CYCLES) {
-                        CompactFilterGroup(label = "Цепочка") {
+                        CompactFilterGroup(label = strings.filterChain) {
                             CompactPillToggle(
-                                text = "Все (${cyclesByCategory.size})",
+                                text = "${strings.filterAll} (${cyclesByCategory.size})",
                                 selected = selectedStepCount == null,
                                 onClick = { selectedStepCount = null },
                             )
                             availableLengths.forEach { length ->
                                 val count = countBySteps[length] ?: 0
-                                val label = when (length) {
-                                    2 -> "2 шага ($count)"
-                                    3 -> "3 шага ($count)"
-                                    else -> "$length шага ($count)"
-                                }
                                 CompactPillToggle(
-                                    text = label,
+                                    text = strings.stepCountLabel(length, count),
                                     selected = selectedStepCount == length,
                                     onClick = { selectedStepCount = length },
                                 )
                             }
                         }
 
-                        CompactFilterGroup(label = "Оценка") {
+                        CompactFilterGroup(label = strings.filterRating) {
                             RateMode.entries.forEach { mode ->
                                 val modeCount = state.modeCycleCounts[mode]
                                     ?: if (state.settings.rateMode == mode) state.recommendations.size else 0
-                                val shortLabel = when (mode) {
-                                    RateMode.CONSERVATIVE -> "Худш. ($modeCount)"
-                                    RateMode.MID -> "Средн. ($modeCount)"
-                                    RateMode.AGGRESSIVE -> "Лучш. ($modeCount)"
-                                }
                                 CompactPillToggle(
-                                    text = shortLabel,
+                                    text = "${strings.rateModeShort(mode)} ($modeCount)",
                                     selected = state.settings.rateMode == mode,
                                     onClick = {
                                         if (state.settings.rateMode != mode) {
@@ -893,7 +915,7 @@ private fun RecommendationsScreen(
                             }
                         }
 
-                        CompactFilterGroup(label = "Профит") {
+                        CompactFilterGroup(label = strings.filterProfit) {
                             profitPresets.forEach { (presetValue, label) ->
                                 CompactPillToggle(
                                     text = label,
@@ -914,10 +936,14 @@ private fun RecommendationsScreen(
                             }
                         }
                     } else {
-                        CompactFilterGroup(label = "Сортировка") {
+                        CompactFilterGroup(label = strings.filterSort) {
                             QuoteSortMode.entries.forEach { sortMode ->
+                                val label = when (sortMode) {
+                                    QuoteSortMode.BY_PROFIT -> strings.sortBySpreadPct
+                                    QuoteSortMode.BY_VOLUME -> strings.sortByVolume
+                                }
                                 CompactPillToggle(
-                                    text = sortMode.label,
+                                    text = label,
                                     selected = quoteSortMode == sortMode,
                                     onClick = { quoteSortMode = sortMode },
                                 )
@@ -938,7 +964,7 @@ private fun RecommendationsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        CompactFilterGroup(label = "Мин. объём") {
+                        CompactFilterGroup(label = strings.filterMinVolume) {
                             volumePresets.forEach { (presetValue, label) ->
                                 CompactPillToggle(
                                     text = label,
@@ -968,7 +994,7 @@ private fun RecommendationsScreen(
                                 .background(ThemisColors.Border),
                         )
 
-                        CompactFilterGroup(label = "Макс. золото") {
+                        CompactFilterGroup(label = strings.filterMaxGold) {
                             goldFeePresets.forEach { (presetValue, label) ->
                                 CompactPillToggle(
                                     text = label,
@@ -1012,7 +1038,7 @@ private fun RecommendationsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (hasExcluded) "Исключено: ${excludedList.size}" else "Исключить валюты",
+                                text = if (hasExcluded) strings.excludedCount(excludedList.size) else strings.excludeCurrencies,
                                 fontSize = 12.sp,
                                 fontWeight = if (hasExcluded) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (hasExcluded) ThemisColors.Gold else ThemisColors.TextPrimary,
@@ -1068,7 +1094,7 @@ private fun RecommendationsScreen(
                             }
                         }
                         Text(
-                            text = "Сбросить всё",
+                            text = strings.clearAll,
                             fontSize = 11.sp,
                             color = ThemisColors.Gold,
                             modifier = Modifier
@@ -1106,16 +1132,17 @@ private fun RecommendationsScreen(
             if (viewMode == MarketViewMode.CYCLES) {
                 if (visibleCycles.isEmpty()) {
                     EmptyStateCard(
-                        title = "Прибыльных цепочек не найдено",
+                        title = strings.noCyclesTitle,
                         body = if (selectedStepCount != null || selectedCategory != MarketCategory.ALL) {
-                            "По выбранным фильтрам нет связок. Попробуйте другую категорию, режим курса, период или мин. объём."
+                            strings.noCyclesFilteredBody
                         } else {
-                            "Попробуйте снизить минимальный порог прибыли (${Formatters.formatPercent(state.settings.minProfitPercent)}), " +
-                                "уменьшить фильтр объёма (${Formatters.formatVolume(state.settings.minPairVolume)}), " +
-                                "включить период 24 часа или переключить режим курса."
+                            strings.noCyclesGeneralBody(
+                                minProfit = Formatters.formatPercent(state.settings.minProfitPercent),
+                                minVolume = Formatters.formatVolume(state.settings.minPairVolume),
+                            )
                         },
                         actionLabel = if (quotesByCategory.isNotEmpty()) {
-                            "Показать пары покупка / продажа (${quotesByCategory.size})"
+                            strings.showBuySellAction(quotesByCategory.size)
                         } else {
                             null
                         },
@@ -1166,7 +1193,7 @@ private fun RecommendationsScreen(
                                         .fillMaxWidth()
                                         .testTag("market_cycles_load_more"),
                                 ) {
-                                    Text("Показать ещё (${minOf(100, remaining)} из $remaining)")
+                                    Text(strings.showMoreCycles(minOf(100, remaining), remaining))
                                 }
                             }
                         }
@@ -1175,8 +1202,8 @@ private fun RecommendationsScreen(
             } else {
                 if (visibleQuotes.isEmpty()) {
                     EmptyStateCard(
-                        title = "Пар покупка / продажа не найдено",
-                        body = "По выбранной категории и фильтрам нет ликвидных пар. Попробуйте уменьшить мин. объём, выбрать период 24 часа или сбросить фильтр валюты расчёта.",
+                        title = strings.noBuySellTitle,
+                        body = strings.noBuySellBody,
                     )
                 } else {
                     LazyColumn(
@@ -1222,6 +1249,7 @@ private fun PairBuySellCard(
     catalog: PoeNinjaCatalog,
     preferRussian: Boolean,
 ) {
+    val strings = LocalThemisStrings.current
     val itemName = resolveItemName(quote.itemCurrency, matcher, catalog, preferRussian)
     val quoteName = resolveItemName(quote.quoteCurrency, matcher, catalog, preferRussian)
     val profitColor = when {
@@ -1229,7 +1257,7 @@ private fun PairBuySellCard(
         quote.profitPercent >= 5.0 -> ThemisColors.Gold
         else -> ThemisColors.TextSecondary
     }
-    val periodLabel = if (timeWindow == TimeWindow.HOURS_24) "24ч" else "1ч"
+    val periodLabel = if (timeWindow == TimeWindow.HOURS_24) strings.periodUnit24h else strings.periodUnit1h
 
     Row(
         modifier = Modifier
@@ -1274,7 +1302,7 @@ private fun PairBuySellCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "за $quoteName",
+                        text = strings.forQuote(quoteName),
                         fontSize = 11.sp,
                         color = ThemisColors.TextSecondary,
                         maxLines = 1,
@@ -1294,7 +1322,7 @@ private fun PairBuySellCard(
         // Buy price (trimmed)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (timeWindow == TimeWindow.HOURS_24) "Покупка (P10)" else "Покупка (+10%)",
+                text = strings.buyLabel(timeWindow == TimeWindow.HOURS_24),
                 fontSize = 10.sp,
                 color = ThemisColors.TextSecondary,
             )
@@ -1312,7 +1340,7 @@ private fun PairBuySellCard(
         // Sell price (trimmed)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (timeWindow == TimeWindow.HOURS_24) "Продажа (P90)" else "Продажа (−10%)",
+                text = strings.sellLabel(timeWindow == TimeWindow.HOURS_24),
                 fontSize = 10.sp,
                 color = ThemisColors.TextSecondary,
             )
@@ -1360,7 +1388,11 @@ private fun PairBuySellCard(
                 }
             }
             Text(
-                text = "Объём $periodLabel: ${Formatters.formatVolume(quote.itemVolume)} / ${Formatters.formatVolume(quote.quoteVolume)}",
+                text = strings.volumePeriodLabel(
+                    periodLabel = periodLabel,
+                    itemVol = Formatters.formatVolume(quote.itemVolume),
+                    quoteVol = Formatters.formatVolume(quote.quoteVolume),
+                ),
                 fontSize = 10.sp,
                 fontFamily = ThemisMonospaceFont,
                 color = volumeColor(minOf(quote.itemVolume, quote.quoteVolume)),
@@ -1512,6 +1544,7 @@ private fun ExcludedCurrenciesDialog(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     var query by remember { mutableStateOf("") }
     val excludedLower = remember(excludedCurrencies) {
         excludedCurrencies.map { it.lowercase() }.toSet()
@@ -1547,7 +1580,7 @@ private fun ExcludedCurrenciesDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Исключить валюты (${excludedCurrencies.size})",
+                    text = strings.excludeCurrenciesTitle(excludedCurrencies.size),
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     color = ThemisColors.TextPrimary,
@@ -1555,7 +1588,7 @@ private fun ExcludedCurrenciesDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (excludedCurrencies.isNotEmpty()) {
                         Text(
-                            text = "Сбросить всё",
+                            text = strings.clearAll,
                             fontSize = 12.sp,
                             color = ThemisColors.Gold,
                             modifier = Modifier
@@ -1564,7 +1597,7 @@ private fun ExcludedCurrenciesDialog(
                         )
                     }
                     Text(
-                        text = "Готово",
+                        text = strings.done,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = ThemisColors.TextPrimary,
@@ -1581,7 +1614,7 @@ private fun ExcludedCurrenciesDialog(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Поиск по RU/EN названию...", fontSize = 13.sp) },
+                placeholder = { Text(strings.searchByRuEn, fontSize = 13.sp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1637,7 +1670,7 @@ private fun ExcludedCurrenciesDialog(
                             }
                         }
                         Text(
-                            text = if (isExcluded) "Исключено ×" else "Исключить",
+                            text = if (isExcluded) strings.excludedBadge else strings.excludeAction,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (isExcluded) ThemisColors.Gold else ThemisColors.TextSecondary,
@@ -1732,6 +1765,7 @@ private fun CycleCard(
     preferRussian: Boolean,
     onStepClick: (ArbitrageEdge) -> Unit = {},
 ) {
+    val strings = LocalThemisStrings.current
     val stepFees = cycle.steps.map { resolveItemGoldFee(it.from, matcher) }
     val knownStepFees = stepFees.filter { it > 0 }
     val totalBaseGoldFee = if (knownStepFees.size == cycle.steps.size && knownStepFees.isNotEmpty()) {
@@ -1788,24 +1822,24 @@ private fun CycleCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             CycleMetaChip(
-                label = "Объём",
+                label = strings.chipVolume,
                 value = Formatters.formatVolume(cycle.minStepVolume),
                 valueColor = volumeColor(cycle.minStepVolume),
             )
             CycleMetaChip(
-                label = "Спред",
+                label = strings.chipSpread,
                 value = Formatters.formatPercent(cycle.maxStepSpreadPercent),
                 valueColor = ThemisColors.Warning,
             )
             CycleMetaChip(
-                label = "Множитель",
+                label = strings.chipMultiplier,
                 value = "×${Formatters.formatRate(cycle.grossMultiplier)}",
                 valueColor = ThemisColors.TextPrimary,
             )
             if (totalBaseGoldFee != null) {
                 CycleMetaChip(
-                    label = "Золото (1 ед.)",
-                    value = "${Formatters.formatVolume(totalBaseGoldFee)} зол.",
+                    label = strings.chipGoldPerUnit,
+                    value = "${Formatters.formatVolume(totalBaseGoldFee)} ${strings.goldUnitSuffix}",
                     valueColor = ThemisColors.Gold,
                 )
             }
@@ -1935,7 +1969,7 @@ private fun CycleCard(
 
                         // Gold fee
                         Text(
-                            text = if (stepGoldFee > 0) "${Formatters.formatVolume(stepGoldFee.toLong())} зол." else "—",
+                            text = if (stepGoldFee > 0) "${Formatters.formatVolume(stepGoldFee.toLong())} ${strings.goldUnitSuffix}" else "—",
                             fontSize = 12.sp,
                             color = if (stepGoldFee > 0) ThemisColors.Gold else ThemisColors.TextSecondary,
                             fontFamily = ThemisMonospaceFont,
@@ -1946,7 +1980,7 @@ private fun CycleCard(
                         )
 
                         Text(
-                            text = "Вилка ▾",
+                            text = strings.rangeButton,
                             fontSize = 11.sp,
                             color = ThemisColors.GoldMuted,
                             fontWeight = FontWeight.Medium,
@@ -1963,7 +1997,7 @@ private fun CycleCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Покупка: $lowFrom : $lowTo  ·  Продажа: $highFrom : $highTo",
+                            text = strings.buySellLine(lowFrom, lowTo, highFrom, highTo),
                             fontSize = 10.sp,
                             fontFamily = ThemisMonospaceFont,
                             color = ThemisColors.TextSecondary,
@@ -1971,8 +2005,12 @@ private fun CycleCard(
                         )
                         if (step.highestStockFrom > 0L || step.highestStockTo > 0L) {
                             Text(
-                                text = "Сток: ${Formatters.formatVolume(step.lowestStockFrom)}–${Formatters.formatVolume(step.highestStockFrom)}" +
-                                    " / ${Formatters.formatVolume(step.lowestStockTo)}–${Formatters.formatVolume(step.highestStockTo)}",
+                                text = strings.stockLine(
+                                    lowFrom = Formatters.formatVolume(step.lowestStockFrom),
+                                    highFrom = Formatters.formatVolume(step.highestStockFrom),
+                                    lowTo = Formatters.formatVolume(step.lowestStockTo),
+                                    highTo = Formatters.formatVolume(step.highestStockTo),
+                                ),
                                 fontSize = 10.sp,
                                 fontFamily = ThemisMonospaceFont,
                                 color = ThemisColors.TextSecondary.copy(alpha = 0.8f),
@@ -2023,6 +2061,7 @@ private fun StepOrderBookDialog(
     preferRussian: Boolean,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     val fromName = resolveItemName(step.from, matcher, catalog, preferRussian)
     val toName = resolveItemName(step.to, matcher, catalog, preferRussian)
     val directMid = if (step.lowestRate > 0.0 && step.highestRate > 0.0) {
@@ -2035,7 +2074,7 @@ private fun StepOrderBookDialog(
     } else {
         if (directMid > 0.0) 1.0 / directMid else 0.0
     }
-    val periodLabel = if (timeWindow == TimeWindow.HOURS_24) "24ч" else "1ч"
+    val periodLabel = if (timeWindow == TimeWindow.HOURS_24) strings.periodUnit24h else strings.periodUnit1h
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -2064,7 +2103,7 @@ private fun StepOrderBookDialog(
                             .background(ThemisColors.ProfitBg)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Text("Хочу", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemisColors.Profit)
+                        Text(strings.wantLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemisColors.Profit)
                     }
                     CoilItemIcon(step.to, matcher, catalog, preferRussian, sizeDp = 24)
                     Text(
@@ -2101,60 +2140,57 @@ private fun StepOrderBookDialog(
                             .background(ThemisColors.Gold.copy(alpha = 0.16f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Text("Имею", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemisColors.Gold)
+                        Text(strings.haveLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ThemisColors.Gold)
                     }
                 }
             }
 
-            // Block 1: Direct direction (analog of "Доступные сделки")
             OrderBookSection(
-                title = "Доступные сделки (прямой курс · $periodLabel)",
+                title = strings.directDealsTitle(periodLabel),
                 subtitle = "$fromName → $toName",
                 accentColor = ThemisColors.Profit,
                 rows = listOf(
                     OrderBookRow(
-                        label = "Мин. (покупка)",
+                        label = strings.minBuyLevel,
                         ratio = Formatters.formatRatioPair(step.lowestRate),
                         quantity = Formatters.formatVolume(step.lowestStockTo.takeIf { it > 0L } ?: step.volumeTo),
                     ),
                     OrderBookRow(
-                        label = "Средн. (геом.)",
+                        label = strings.avgGeomLevel,
                         ratio = Formatters.formatRatioPair(directMid),
                         quantity = Formatters.formatVolume(step.volumeTo),
                     ),
                     OrderBookRow(
-                        label = "Макс. (продажа)",
+                        label = strings.maxSellLevel,
                         ratio = Formatters.formatRatioPair(step.highestRate),
                         quantity = Formatters.formatVolume(step.highestStockTo.takeIf { it > 0L } ?: step.volumeTo),
                     ),
                 ),
             )
 
-            // Block 2: Reverse direction (analog of "Конкурентные предложения")
             OrderBookSection(
-                title = "Конкурентные предложения (обратный курс · $periodLabel)",
+                title = strings.reverseOffersTitle(periodLabel),
                 subtitle = "$toName → $fromName",
                 accentColor = ThemisColors.Gold,
                 rows = listOf(
                     OrderBookRow(
-                        label = "Мин.",
+                        label = strings.minLevel,
                         ratio = Formatters.formatRatioPair(step.reverseLowestRate),
                         quantity = Formatters.formatVolume(step.lowestStockFrom.takeIf { it > 0L } ?: step.volumeFrom),
                     ),
                     OrderBookRow(
-                        label = "Средн. (геом.)",
+                        label = strings.avgGeomLevel,
                         ratio = Formatters.formatRatioPair(reverseMid),
                         quantity = Formatters.formatVolume(step.volumeFrom),
                     ),
                     OrderBookRow(
-                        label = "Макс.",
+                        label = strings.maxLevel,
                         ratio = Formatters.formatRatioPair(step.reverseHighestRate),
                         quantity = Formatters.formatVolume(step.highestStockFrom.takeIf { it > 0L } ?: step.volumeFrom),
                     ),
                 ),
             )
 
-            // Block 3: Real hourly price levels from local SQLite history
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2165,23 +2201,23 @@ private fun StepOrderBookDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "Почасовые срезы из истории (последние ${history.size} ч)",
+                    text = strings.hourlySlicesTitle(history.size),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ThemisColors.TextPrimary,
                 )
                 if (history.isEmpty()) {
                     Text(
-                        text = "Для этой пары пока нет сохранённых почасовых срезов в локальной базе.",
+                        text = strings.hourlySlicesEmpty,
                         fontSize = 11.sp,
                         color = ThemisColors.TextSecondary,
                     )
                 } else {
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("Время", fontSize = 10.sp, color = ThemisColors.TextSecondary, modifier = Modifier.weight(1.2f))
-                        Text("Мин.", fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                        Text("Макс.", fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-                        Text("Объём", fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(strings.colTime, fontSize = 10.sp, color = ThemisColors.TextSecondary, modifier = Modifier.weight(1.2f))
+                        Text(strings.colMin, fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(strings.colMax, fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(strings.colVolume, fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                     HorizontalDivider(color = ThemisColors.Border.copy(alpha = 0.6f))
                     Column(
@@ -2241,13 +2277,13 @@ private fun StepOrderBookDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "GGG API не отдаёт живой стакан заявок — показаны почасовые агрегаты и история.",
+                    text = strings.orderBookFootnote,
                     fontSize = 10.sp,
                     color = ThemisColors.TextSecondary,
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(onClick = onDismiss) {
-                    Text("Закрыть", color = ThemisColors.Gold)
+                    Text(strings.close, color = ThemisColors.Gold)
                 }
             }
         }
@@ -2267,6 +2303,7 @@ private fun OrderBookSection(
     accentColor: Color,
     rows: List<OrderBookRow>,
 ) {
+    val strings = LocalThemisStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2285,9 +2322,9 @@ private fun OrderBookSection(
             Text(text = subtitle, fontSize = 10.sp, color = ThemisColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(modifier = Modifier.fillMaxWidth()) {
-            Text("Уровень", fontSize = 10.sp, color = ThemisColors.TextSecondary, modifier = Modifier.weight(1.3f))
-            Text("Курс", fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-            Text("Кол-во / Объём", fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            Text(strings.colLevel, fontSize = 10.sp, color = ThemisColors.TextSecondary, modifier = Modifier.weight(1.3f))
+            Text(strings.colRate, fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            Text(strings.colQtyVolume, fontSize = 10.sp, color = ThemisColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         HorizontalDivider(color = ThemisColors.Border.copy(alpha = 0.6f))
         rows.forEach { row ->
@@ -2332,11 +2369,12 @@ private fun LeagueMechanicsScreen(
     state: DashboardState,
     preferRussian: Boolean,
 ) {
+    val strings = LocalThemisStrings.current
     val analyzer = remember { LeagueMechanicsAnalyzer() }
     var sortMode by remember { mutableStateOf(MechanicSortMode.VOLUME_DIV) }
     var itemSortMode by remember { mutableStateOf(MechanicItemSortMode.PRICE_DIV) }
     var search by remember { mutableStateOf("") }
-    val periodUnit = if (state.settings.timeWindow == TimeWindow.HOURS_24) "24ч" else "ч"
+    val periodUnit = if (state.settings.timeWindow == TimeWindow.HOURS_24) strings.periodUnit24h else strings.periodUnitHourShort
 
     val summaries = remember(state.allLeagueMarkets, state.itemMatcher, sortMode) {
         val raw = analyzer.analyze(state.allLeagueMarkets, state.itemMatcher)
@@ -2380,21 +2418,26 @@ private fun LeagueMechanicsScreen(
         ) {
             Column {
                 Text(
-                    text = "Самые выгодные лиг механики",
+                    text = strings.mechanicsTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = ThemisColors.TextPrimary,
                 )
                 Text(
-                    text = "Оценка по курсу Divine / Chaos за $periodUnit · рейтинг по обороту, макс. или средней цене",
+                    text = strings.mechanicsSubtitle(periodUnit),
                     fontSize = 11.sp,
                     color = ThemisColors.TextSecondary,
                 )
             }
-            CompactFilterGroup(label = "Рейтинг") {
+            CompactFilterGroup(label = strings.mechanicsSortLabel) {
                 MechanicSortMode.entries.forEach { mode ->
+                    val label = when (mode) {
+                        MechanicSortMode.VOLUME_DIV -> strings.mechSortVolumeDiv
+                        MechanicSortMode.MAX_PRICE -> strings.mechSortMaxPrice
+                        MechanicSortMode.AVG_PRICE -> strings.mechSortAvgPrice
+                    }
                     CompactPillToggle(
-                        text = mode.label,
+                        text = label,
                         selected = sortMode == mode,
                         onClick = { sortMode = mode },
                     )
@@ -2405,8 +2448,8 @@ private fun LeagueMechanicsScreen(
 
         if (summaries.isEmpty()) {
             EmptyStateCard(
-                title = "Нет данных по лиг механикам",
-                body = "Дождитесь загрузки снимка рынка с парой Divine / Chaos, чтобы рассчитать стоимость валют.",
+                title = strings.mechanicsEmptyTitle,
+                body = strings.mechanicsEmptyBody,
             )
             return@Column
         }
@@ -2467,14 +2510,14 @@ private fun LeagueMechanicsScreen(
                                 }
                                 CategoryBadgeIcon(category = summary.category, sizeDp = 18)
                                 Text(
-                                    text = summary.category.label,
+                                    text = strings.categoryLabel(summary.category),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isTop || isSelected) ThemisColors.Gold else ThemisColors.TextPrimary,
                                 )
                             }
                             Text(
-                                text = "${summary.itemCount} шт.",
+                                text = strings.itemsCountSuffix(summary.itemCount),
                                 fontSize = 11.sp,
                                 fontFamily = ThemisMonospaceFont,
                                 color = ThemisColors.TextSecondary,
@@ -2486,21 +2529,24 @@ private fun LeagueMechanicsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Оборот: ${Formatters.formatCompactCurrency(summary.totalVolumeDivine)} div",
+                                text = strings.turnoverLabel(Formatters.formatCompactCurrency(summary.totalVolumeDivine)),
                                 fontSize = 11.sp,
                                 fontFamily = ThemisMonospaceFont,
                                 color = ThemisColors.Profit,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Макс: ${Formatters.formatCompactCurrency(summary.maxPriceDivine)} div",
+                                text = strings.maxPriceLabel(Formatters.formatCompactCurrency(summary.maxPriceDivine)),
                                 fontSize = 11.sp,
                                 fontFamily = ThemisMonospaceFont,
                                 color = ThemisColors.TextPrimary,
                             )
                         }
                         Text(
-                            text = "Средн.: ${Formatters.formatCompactCurrency(summary.avgPriceChaos)} c (${Formatters.formatRate(summary.avgPriceDivine)} div)",
+                            text = strings.avgPriceLabel(
+                                chaosStr = Formatters.formatCompactCurrency(summary.avgPriceChaos),
+                                divStr = Formatters.formatRate(summary.avgPriceDivine),
+                            ),
                             fontSize = 11.sp,
                             fontFamily = ThemisMonospaceFont,
                             color = ThemisColors.TextSecondary,
@@ -2532,7 +2578,7 @@ private fun LeagueMechanicsScreen(
                             ) {
                                 CategoryBadgeIcon(category = activeSummary.category, sizeDp = 22)
                                 Text(
-                                    text = activeSummary.category.label,
+                                    text = strings.categoryLabel(activeSummary.category),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ThemisColors.TextPrimary,
@@ -2540,22 +2586,22 @@ private fun LeagueMechanicsScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CycleMetaChip(
-                                    label = "Оборот ($periodUnit)",
+                                    label = strings.chipTurnover(periodUnit),
                                     value = "${Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine)} div",
                                     valueColor = ThemisColors.Profit,
                                 )
                                 CycleMetaChip(
-                                    label = "Макс.",
+                                    label = strings.chipMax,
                                     value = "${Formatters.formatCompactCurrency(activeSummary.maxPriceDivine)} div",
                                     valueColor = ThemisColors.Gold,
                                 )
                                 CycleMetaChip(
-                                    label = "Средн.",
+                                    label = strings.chipAvg,
                                     value = "${Formatters.formatCompactCurrency(activeSummary.avgPriceChaos)} c",
                                     valueColor = ThemisColors.TextPrimary,
                                 )
                                 CycleMetaChip(
-                                    label = "Показано",
+                                    label = strings.chipShown,
                                     value = "${filteredItems.size}/${activeSummary.itemCount}",
                                     valueColor = ThemisColors.TextSecondary,
                                 )
@@ -2569,14 +2615,19 @@ private fun LeagueMechanicsScreen(
                             OutlinedTextField(
                                 value = search,
                                 onValueChange = { search = it },
-                                placeholder = { Text("Поиск предмета...", fontSize = 12.sp) },
+                                placeholder = { Text(strings.searchItemPlaceholder, fontSize = 12.sp) },
                                 singleLine = true,
                                 modifier = Modifier.width(240.dp),
                             )
-                            CompactFilterGroup(label = "Таблица") {
+                            CompactFilterGroup(label = strings.tableSortLabel) {
                                 MechanicItemSortMode.entries.forEach { mode ->
+                                    val label = when (mode) {
+                                        MechanicItemSortMode.PRICE_DIV -> strings.mechItemSortPrice
+                                        MechanicItemSortMode.VOLUME -> strings.mechItemSortVolume
+                                        MechanicItemSortMode.GOLD_FEE -> strings.mechItemSortGoldFee
+                                    }
                                     CompactPillToggle(
-                                        text = mode.label,
+                                        text = label,
                                         selected = itemSortMode == mode,
                                         onClick = { itemSortMode = mode },
                                     )
@@ -2596,14 +2647,14 @@ private fun LeagueMechanicsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Предмет",
+                            text = strings.colItem,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ThemisColors.TextSecondary,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "Цена (Divine)",
+                            text = strings.colPriceDivine,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ThemisColors.TextSecondary,
@@ -2611,7 +2662,7 @@ private fun LeagueMechanicsScreen(
                             modifier = Modifier.width(116.dp),
                         )
                         Text(
-                            text = "Цена (Chaos)",
+                            text = strings.colPriceChaos,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ThemisColors.TextSecondary,
@@ -2619,7 +2670,7 @@ private fun LeagueMechanicsScreen(
                             modifier = Modifier.width(116.dp),
                         )
                         Text(
-                            text = "Объём / $periodUnit",
+                            text = strings.colVolumePer(periodUnit),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ThemisColors.TextSecondary,
@@ -2627,7 +2678,7 @@ private fun LeagueMechanicsScreen(
                             modifier = Modifier.width(100.dp),
                         )
                         Text(
-                            text = "Пошлина",
+                            text = strings.colFee,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ThemisColors.TextSecondary,
@@ -2704,7 +2755,7 @@ private fun LeagueMechanicsScreen(
                                     modifier = Modifier.width(100.dp),
                                 )
                                 Text(
-                                    text = if (item.goldFee > 0) "${Formatters.formatVolume(item.goldFee.toLong())} зол." else "—",
+                                    text = if (item.goldFee > 0) "${Formatters.formatVolume(item.goldFee.toLong())} ${strings.goldUnitSuffix}" else "—",
                                     fontSize = 12.sp,
                                     fontFamily = ThemisMonospaceFont,
                                     color = if (item.goldFee > 0) ThemisColors.GoldMuted else ThemisColors.TextSecondary,
@@ -2723,6 +2774,7 @@ private fun LeagueMechanicsScreen(
 
 @Composable
 private fun AnalyticsScreen(state: DashboardState, preferRussian: Boolean) {
+    val strings = LocalThemisStrings.current
     var showSpreads by remember { mutableStateOf(true) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -2733,12 +2785,12 @@ private fun AnalyticsScreen(state: DashboardState, preferRussian: Boolean) {
             FilterChip(
                 selected = showSpreads,
                 onClick = { showSpreads = true },
-                label = { Text("Широкий спред (${state.spreadOpportunities.size})") },
+                label = { Text(strings.wideSpreadTab(state.spreadOpportunities.size)) },
             )
             FilterChip(
                 selected = !showSpreads,
                 onClick = { showSpreads = false },
-                label = { Text("Ценовые аномалии (${state.priceAnomalies.size})") },
+                label = { Text(strings.anomaliesTab(state.priceAnomalies.size)) },
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -2746,8 +2798,8 @@ private fun AnalyticsScreen(state: DashboardState, preferRussian: Boolean) {
         if (showSpreads) {
             if (state.spreadOpportunities.isEmpty()) {
                 EmptyStateCard(
-                    title = "Пар с широким спредом нет",
-                    body = "Нет ликвидных пар со спредом выше ${Formatters.formatPercent(state.settings.minSpreadPercent)}.",
+                    title = strings.noSpreadsTitle,
+                    body = strings.noSpreadsBody(Formatters.formatPercent(state.settings.minSpreadPercent)),
                 )
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2759,8 +2811,8 @@ private fun AnalyticsScreen(state: DashboardState, preferRussian: Boolean) {
         } else {
             if (state.priceAnomalies.isEmpty()) {
                 EmptyStateCard(
-                    title = "Ценовых аномалий пока не обнаружено",
-                    body = "Для сравнения с медианой нужно минимум 2 завершённых часа в локальной истории.",
+                    title = strings.noAnomaliesTitle,
+                    body = strings.noAnomaliesBody,
                 )
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2780,6 +2832,7 @@ private fun SpreadRowCard(
     catalog: PoeNinjaCatalog,
     preferRussian: Boolean,
 ) {
+    val strings = LocalThemisStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2807,9 +2860,13 @@ private fun SpreadRowCard(
                 )
             }
             Text(
-                text = "Средн.: ${Formatters.formatRate(item.midRateAtoB)} · " +
-                    "Мин/Макс: ${Formatters.formatRate(item.entry.lowestRateAtoB)} — ${Formatters.formatRate(item.entry.highestRateAtoB)} · " +
-                    "Объём: ${Formatters.formatVolume(item.entry.volumeA)} / ${Formatters.formatVolume(item.entry.volumeB)}",
+                text = strings.spreadRowDetails(
+                    mid = Formatters.formatRate(item.midRateAtoB),
+                    low = Formatters.formatRate(item.entry.lowestRateAtoB),
+                    high = Formatters.formatRate(item.entry.highestRateAtoB),
+                    volA = Formatters.formatVolume(item.entry.volumeA),
+                    volB = Formatters.formatVolume(item.entry.volumeB),
+                ),
                 fontSize = 12.sp,
                 color = ThemisColors.TextSecondary,
                 fontFamily = ThemisMonospaceFont,
@@ -2832,6 +2889,7 @@ private fun AnomalyRowCard(
     catalog: PoeNinjaCatalog,
     preferRussian: Boolean,
 ) {
+    val strings = LocalThemisStrings.current
     val isSpikeUp = item.deviationPercent > 0
     Row(
         modifier = Modifier
@@ -2860,9 +2918,12 @@ private fun AnomalyRowCard(
                 )
             }
             Text(
-                text = "Текущий: ${Formatters.formatRate(item.currentRateAtoB)} · " +
-                    "Медиана (${item.sampleCount}ч): ${Formatters.formatRate(item.baselineRateAtoB)} · " +
-                    "Объём: ${Formatters.formatVolume(item.entry.minVolume)}",
+                text = strings.anomalyRowDetails(
+                    current = Formatters.formatRate(item.currentRateAtoB),
+                    sampleCount = item.sampleCount,
+                    baseline = Formatters.formatRate(item.baselineRateAtoB),
+                    minVol = Formatters.formatVolume(item.entry.minVolume),
+                ),
                 fontSize = 12.sp,
                 color = ThemisColors.TextSecondary,
                 fontFamily = ThemisMonospaceFont,
@@ -2884,6 +2945,7 @@ private fun HistoryScreen(
     preferRussian: Boolean,
     onSelectMarket: (String) -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     var search by remember { mutableStateOf("") }
     val matchingMarkets = remember(state.allLeagueMarkets, search, state.itemMatcher, state.catalog, preferRussian) {
         val query = search.trim().lowercase()
@@ -2913,7 +2975,7 @@ private fun HistoryScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Поиск пары") },
+                label = { Text(strings.searchPairLabel) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -2938,7 +3000,10 @@ private fun HistoryScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Средн.: ${Formatters.formatRate(entry.midRateAtoB)} · Объём: ${Formatters.formatVolume(entry.minVolume)}",
+                            text = strings.historyRowMeta(
+                                mid = Formatters.formatRate(entry.midRateAtoB),
+                                vol = Formatters.formatVolume(entry.minVolume),
+                            ),
                             fontSize = 11.sp,
                             color = ThemisColors.TextSecondary,
                             fontFamily = ThemisMonospaceFont,
@@ -2961,8 +3026,8 @@ private fun HistoryScreen(
             val latest = entries.lastOrNull()
             if (latest == null) {
                 EmptyStateCard(
-                    title = "История пары пуста",
-                    body = "Выберите пару слева или выполните синхронизацию.",
+                    title = strings.historyEmptyTitle,
+                    body = strings.historyEmptyBody,
                 )
             } else {
                 Text(
@@ -2972,8 +3037,12 @@ private fun HistoryScreen(
                     color = ThemisColors.TextPrimary,
                 )
                 Text(
-                    text = "Точек: ${entries.size} · Посл. средн.: ${Formatters.formatRate(latest.midRateAtoB)} · " +
-                        "Объём: ${Formatters.formatVolume(latest.volumeA)} / ${Formatters.formatVolume(latest.volumeB)}",
+                    text = strings.historySummary(
+                        points = entries.size,
+                        mid = Formatters.formatRate(latest.midRateAtoB),
+                        volA = Formatters.formatVolume(latest.volumeA),
+                        volB = Formatters.formatVolume(latest.volumeB),
+                    ),
                     fontSize = 12.sp,
                     color = ThemisColors.TextSecondary,
                 )
@@ -2984,7 +3053,7 @@ private fun HistoryScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Последние часы",
+                    text = strings.recentHoursHeader,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ThemisColors.TextPrimary,
@@ -3003,7 +3072,12 @@ private fun HistoryScreen(
                                 fontFamily = ThemisMonospaceFont,
                             )
                             Text(
-                                text = "Средн.: ${Formatters.formatRate(entry.midRateAtoB)} (${Formatters.formatRate(entry.lowestRateAtoB)}–${Formatters.formatRate(entry.highestRateAtoB)}) · Объём: ${Formatters.formatVolume(entry.minVolume)}",
+                                text = strings.historyHourRow(
+                                    mid = Formatters.formatRate(entry.midRateAtoB),
+                                    low = Formatters.formatRate(entry.lowestRateAtoB),
+                                    high = Formatters.formatRate(entry.highestRateAtoB),
+                                    vol = Formatters.formatVolume(entry.minVolume),
+                                ),
                                 fontSize = 12.sp,
                                 color = ThemisColors.TextPrimary,
                                 fontFamily = ThemisMonospaceFont,
@@ -3027,7 +3101,7 @@ private fun RateLineChart(entries: List<MarketEntry>, modifier: Modifier = Modif
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Нужно минимум 2 часовых снимка для графика",
+                text = LocalThemisStrings.current.chartNeedsTwoSnapshots,
                 color = ThemisColors.TextSecondary,
                 fontSize = 12.sp,
             )
@@ -3066,6 +3140,7 @@ private fun SettingsScreen(
     knownLeagues: List<String>,
     onSave: (AppSettings) -> Unit,
 ) {
+    val strings = LocalThemisStrings.current
     var league by remember(settings.league) { mutableStateOf(settings.league) }
     var minVolume by remember(settings.minPairVolume) { mutableStateOf(settings.minPairVolume.toString()) }
     var minProfit by remember(settings.minProfitPercent) { mutableStateOf(settings.minProfitPercent.toString()) }
@@ -3092,14 +3167,14 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "Настройки мониторинга",
+            text = strings.settingsTitle,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = ThemisColors.TextPrimary,
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Лига (из API)", fontSize = 12.sp, color = ThemisColors.TextSecondary)
+            Text(strings.settingsLeagueLabel, fontSize = 12.sp, color = ThemisColors.TextSecondary)
             Box(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -3113,7 +3188,7 @@ private fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = league.ifBlank { "Выберите лигу" },
+                        text = league.ifBlank { strings.settingsSelectLeague },
                         color = ThemisColors.TextPrimary,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -3147,21 +3222,21 @@ private fun SettingsScreen(
             OutlinedTextField(
                 value = minVolume,
                 onValueChange = { minVolume = it; savedNotice = false },
-                label = { Text("Мин. объём пары") },
+                label = { Text(strings.settingsMinVolume) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = minProfit,
                 onValueChange = { minProfit = it; savedNotice = false },
-                label = { Text("Мин. прибыль %") },
+                label = { Text(strings.settingsMinProfit) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = maxCycleLen,
                 onValueChange = { maxCycleLen = it; savedNotice = false },
-                label = { Text("Макс. длина цикла") },
+                label = { Text(strings.settingsMaxCycleLength) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -3171,21 +3246,21 @@ private fun SettingsScreen(
             OutlinedTextField(
                 value = minSpread,
                 onValueChange = { minSpread = it; savedNotice = false },
-                label = { Text("Порог спреда %") },
+                label = { Text(strings.settingsMinSpread) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = minAnomaly,
                 onValueChange = { minAnomaly = it; savedNotice = false },
-                label = { Text("Порог аномалии %") },
+                label = { Text(strings.settingsMinAnomaly) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
                 value = pollInterval,
                 onValueChange = { pollInterval = it; savedNotice = false },
-                label = { Text("Интервал опроса (мин)") },
+                label = { Text(strings.settingsPollInterval) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -3196,7 +3271,7 @@ private fun SettingsScreen(
                 checked = autoRefresh,
                 onCheckedChange = { autoRefresh = it; savedNotice = false },
             )
-            Text("Автоопрос каждые ${settings.pollIntervalMinutes} мин (только пока приложение запущено)", color = ThemisColors.TextPrimary)
+            Text(strings.settingsAutoRefresh(settings.pollIntervalMinutes), color = ThemisColors.TextPrimary)
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -3220,10 +3295,10 @@ private fun SettingsScreen(
                     contentColor = Color(0xFF14110B),
                 ),
             ) {
-                Text("Сохранить и пересчитать")
+                Text(strings.settingsSaveButton)
             }
             if (savedNotice) {
-                Text("Сохранено", color = ThemisColors.Profit, fontSize = 13.sp)
+                Text(strings.settingsSavedNotice, color = ThemisColors.Profit, fontSize = 13.sp)
             }
         }
     }
