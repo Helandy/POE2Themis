@@ -1,5 +1,7 @@
 package com.poe2themis.data.remote
 
+import com.poe2themis.data.mapper.toDomain
+import com.poe2themis.data.mapper.toDomainEntries
 import com.poe2themis.domain.model.MarketEntry
 import com.poe2themis.platform.createDefaultHttpClientEngine
 import com.poe2themis.platform.currentEpochSeconds

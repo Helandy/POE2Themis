@@ -7,34 +7,41 @@ import com.poe2themis.domain.model.RateMode
 import kotlin.math.ln
 
 /**
- * Detects profitable currency arbitrage cycles using the Bellman–Ford algorithm
- * on a directed currency graph with edge weights w(u -> v) = -ln(rate(u -> v)).
+ * Поиск прибыльных арбитражных циклов обмена валют с использованием прямого перебора
+ * для 2/3-шаговых цепочек и алгоритма Беллмана — Форда для цепочек длиной от 4 шагов.
  *
- * A cycle with negative total weight satisfies:
- *   sum(-ln(rate_i)) < 0  <=>  prod(rate_i) > 1.
+ * Вес ребра задаётся как `w(u -> v) = -ln(rate(u -> v))`, поэтому цикл с отрицательным
+ * суммарным весом удовлетворяет условию `prod(rate_i) > 1`.
  */
 class BellmanFordArbitrageFinder {
 
+    /**
+     * Находит уникальные прибыльные циклы в переданном списке рыночных пар.
+     *
+     * По умолчанию [maxResults] не ограничивается (`Int.MAX_VALUE`), чтобы низкообъёмные
+     * циклы с завышенным процентом прибыли никогда не вытесняли высокообъёмные циклы
+     * при более мягком фильтре минимального объёма (монотонность фильтра).
+     */
     fun findCycles(
         markets: List<MarketEntry>,
         rateMode: RateMode = RateMode.MID,
         minProfitPercent: Double = 3.0,
         maxCycleLength: Int = 3,
-        maxResults: Int = 500,
+        maxResults: Int = Int.MAX_VALUE,
     ): List<ArbitrageCycle> {
-        if (markets.isEmpty() || maxCycleLength < 2) return emptyList()
+        if (markets.isEmpty() || maxCycleLength < 2 || maxResults <= 0) return emptyList()
 
         val edges = buildDirectedEdges(markets, rateMode)
         if (edges.isEmpty()) return emptyList()
 
-        val uniqueCycles = linkedMapOf<String, ArbitrageCycle>()
+        val uniqueCycles = LinkedHashMap<String, ArbitrageCycle>()
         val league = markets.first().league
         val timestamp = markets.first().timestamp
 
         fun recordCycle(rawCycle: List<ArbitrageEdge>) {
             if (rawCycle.size !in 2..maxCycleLength) return
             val canonical = canonicalize(rawCycle)
-            val signature = canonical.joinToString("|") { "${it.from}->${it.to}" }
+            val signature = buildSignature(canonical)
             if (signature in uniqueCycles) return
 
             val multiplier = canonical.fold(1.0) { acc, step -> acc * step.rate }
@@ -55,34 +62,61 @@ class BellmanFordArbitrageFinder {
             )
         }
 
-        // Direct enumeration for 2-step and 3-step cycles guarantees that adding
-        // lower-volume or longer negative cycles never hides a valid shorter cycle
-        // (Bellman-Ford's single predEdge[v] tree can otherwise mask them).
-        val outgoing = edges.groupBy { it.from }
-        val edgeByPair = LinkedHashMap<Pair<String, String>, ArbitrageEdge>(edges.size)
+        // Индексируем вершины целыми числами, чтобы избежать лишних аллокаций Pair<String, String>
+        // при поиске 2/3-шаговых циклов в Wasm/JS.
+        val vertexIds = HashMap<String, Int>()
+        fun vertexOf(currency: String): Int =
+            vertexIds.getOrPut(currency) { vertexIds.size }
+
+        val bestEdgeByKey = LinkedHashMap<Long, ArbitrageEdge>(edges.size)
+        val outgoingByVertex = HashMap<Int, ArrayList<EdgeRef>>()
+        val vertexCountPlaceholder = 1L shl 32
+
         for (edge in edges) {
-            val key = edge.from to edge.to
-            val prev = edgeByPair[key]
+            val u = vertexOf(edge.from)
+            val v = vertexOf(edge.to)
+            val key = (u.toLong() * vertexCountPlaceholder) or (v.toLong() and 0xFFFF_FFFFL)
+            val prev = bestEdgeByKey[key]
             if (prev == null || edge.rate > prev.rate) {
-                edgeByPair[key] = edge
+                bestEdgeByKey[key] = edge
             }
         }
 
-        for (e1 in edgeByPair.values) {
-            val e2 = edgeByPair[e1.to to e1.from]
-            if (e2 != null && e1.rate * e2.rate > 1.0) {
-                recordCycle(listOf(e1, e2))
+        for ((key, edge) in bestEdgeByKey) {
+            val u = (key ushr 32).toInt()
+            val v = (key and 0xFFFF_FFFFL).toInt()
+            outgoingByVertex.getOrPut(u) { ArrayList() }.add(EdgeRef(u, v, edge))
+        }
+
+        val twoStepSeen = ArrayList<EdgeRef>(bestEdgeByKey.size)
+        for (list in outgoingByVertex.values) {
+            twoStepSeen.addAll(list)
+        }
+
+        // 2-шаговые циклы: u -> v -> u
+        for (ref1 in twoStepSeen) {
+            if (ref1.to <= ref1.from) continue
+            val revKey = (ref1.to.toLong() shl 32) or (ref1.from.toLong() and 0xFFFF_FFFFL)
+            val e2 = bestEdgeByKey[revKey] ?: continue
+            if (ref1.edge.rate * e2.rate > 1.0) {
+                recordCycle(listOf(ref1.edge, e2))
             }
         }
 
+        // 3-шаговые циклы: u -> v -> w -> u (фиксируем u как минимальный индекс для дедупликации)
         if (maxCycleLength >= 3) {
-            for (e1 in edgeByPair.values) {
-                val seconds = outgoing[e1.to].orEmpty()
-                for (e2 in seconds) {
-                    if (e2.to == e1.from) continue
-                    val e3 = edgeByPair[e2.to to e1.from] ?: continue
-                    if (e1.rate * e2.rate * e3.rate > 1.0) {
-                        recordCycle(listOf(e1, e2, e3))
+            for (ref1 in twoStepSeen) {
+                val u = ref1.from
+                val v = ref1.to
+                if (v <= u) continue
+                val secondEdges = outgoingByVertex[v] ?: continue
+                for (ref2 in secondEdges) {
+                    val w = ref2.to
+                    if (w <= u || w == v) continue
+                    val closeKey = (w.toLong() shl 32) or (u.toLong() and 0xFFFF_FFFFL)
+                    val e3 = bestEdgeByKey[closeKey] ?: continue
+                    if (ref1.edge.rate * ref2.edge.rate * e3.rate > 1.0) {
+                        recordCycle(listOf(ref1.edge, ref2.edge, e3))
                     }
                 }
             }
@@ -92,12 +126,15 @@ class BellmanFordArbitrageFinder {
             runBellmanFord(edges, maxCycleLength, ::recordCycle)
         }
 
-        return uniqueCycles.values
-            .sortedWith(
-                compareByDescending<ArbitrageCycle> { it.profitPercent }
-                    .thenByDescending { it.minStepVolume },
-            )
-            .take(maxResults)
+        val sorted = uniqueCycles.values.sortedWith(
+            compareByDescending<ArbitrageCycle> { it.profitPercent }
+                .thenByDescending { it.minStepVolume },
+        )
+        return if (maxResults == Int.MAX_VALUE || sorted.size <= maxResults) {
+            sorted
+        } else {
+            sorted.take(maxResults)
+        }
     }
 
     private fun runBellmanFord(
@@ -208,7 +245,6 @@ class BellmanFordArbitrageFinder {
         vertexIndex: Map<String, Int>,
         predEdge: Array<ArbitrageEdge?>,
     ): List<ArbitrageEdge>? {
-        // Walk back n steps to guarantee we land inside the negative cycle.
         var current = startVertex
         repeat(n) {
             val edge = predEdge[current] ?: return null
@@ -229,15 +265,26 @@ class BellmanFordArbitrageFinder {
         return reversed.asReversed()
     }
 
-    /**
-     * Rotates the cycle so the lexicographically smallest `from` currency is first,
-     * ensuring identical cycles discovered from different starting vertices deduplicate cleanly.
-     */
     private fun canonicalize(cycle: List<ArbitrageEdge>): List<ArbitrageEdge> {
         val minIndex = cycle.indices.minByOrNull { cycle[it].from } ?: return cycle
         if (minIndex == 0) return cycle
         return cycle.subList(minIndex, cycle.size) + cycle.subList(0, minIndex)
     }
+
+    private fun buildSignature(canonical: List<ArbitrageEdge>): String = buildString {
+        for (i in canonical.indices) {
+            if (i > 0) append('|')
+            append(canonical[i].from)
+            append("->")
+            append(canonical[i].to)
+        }
+    }
+
+    private class EdgeRef(
+        val from: Int,
+        val to: Int,
+        val edge: ArbitrageEdge,
+    )
 
     private data class WeightedEdge(
         val edge: ArbitrageEdge,

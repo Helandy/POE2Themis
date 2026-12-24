@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,43 +86,32 @@ import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
 import com.poe2themis.presentation.util.Formatters
-import com.poe2themis.scheduler.AppController
+import com.poe2themis.presentation.viewmodel.ThemisScreen
+import com.poe2themis.presentation.viewmodel.ThemisViewModel
 import com.poe2themis.scheduler.DashboardState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private class IconAccessor(
-    val getCached: (String) -> ImageBitmap?,
-    val load: suspend (String) -> ImageBitmap?,
+    val icons: StateFlow<Map<String, ImageBitmap>>,
+    val request: (String) -> Unit,
 )
 
 private val LocalIconAccessor = staticCompositionLocalOf<IconAccessor?> { null }
 
-private enum class Screen(val title: String, val badge: String) {
-    RECOMMENDATIONS("Рынок", "BF"),
-    LEAGUE_MECHANICS("Лиг механики", "LM"),
-    ANALYTICS("Аномалии и спред", "%"),
-    HISTORY("История", "H"),
-    SETTINGS("Настройки", "⚙"),
-}
-
 @Composable
-fun Poe2ThemisApp(controller: AppController) {
-    val state by controller.state.collectAsState()
-    var currentScreen by remember { mutableStateOf(Screen.RECOMMENDATIONS) }
-    var preferRussian by remember { mutableStateOf(true) }
-    var nowEpochSeconds by remember { mutableStateOf(currentEpochSeconds()) }
-    val iconAccessor = remember(controller) {
+fun Poe2ThemisApp(viewModel: ThemisViewModel) {
+    val uiState by viewModel.uiState.collectAsState()
+    val state = uiState.dashboard
+    val currentScreen = uiState.currentScreen
+    val preferRussian = uiState.preferRussian
+    val iconAccessor = remember(viewModel) {
         IconAccessor(
-            getCached = controller::getCachedIconBitmap,
-            load = controller::loadIconBitmap,
+            icons = viewModel.icons,
+            request = viewModel::requestIcon,
         )
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000L)
-            nowEpochSeconds = currentEpochSeconds()
-        }
     }
 
     CompositionLocalProvider(LocalIconAccessor provides iconAccessor) {
@@ -149,10 +139,11 @@ fun Poe2ThemisApp(controller: AppController) {
                         fontSize = 11.sp,
                     )
                     Spacer(Modifier.height(24.dp))
-                    Screen.entries.forEach { screen ->
+                    ThemisScreen.entries.forEach { screen ->
                         NavigationRailItem(
                             selected = currentScreen == screen,
-                            onClick = { currentScreen = screen },
+                            onClick = { viewModel.selectScreen(screen) },
+                            modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
                             icon = {
                                 Text(
                                     text = screen.badge,
@@ -179,35 +170,35 @@ fun Poe2ThemisApp(controller: AppController) {
                 ) {
                     TopSummaryBanner(
                         state = state,
-                        nowEpochSeconds = nowEpochSeconds,
+                        nowEpochSecondsFlow = viewModel.nowEpochSeconds,
                         preferRussian = preferRussian,
-                        onToggleLanguage = { preferRussian = !preferRussian },
-                        onOpenRecommendations = { currentScreen = Screen.RECOMMENDATIONS },
+                        onToggleLanguage = viewModel::toggleLanguage,
+                        onOpenRecommendations = { viewModel.selectScreen(ThemisScreen.RECOMMENDATIONS) },
                     )
                     Spacer(Modifier.height(16.dp))
 
                     when (currentScreen) {
-                        Screen.RECOMMENDATIONS -> RecommendationsScreen(
+                        ThemisScreen.RECOMMENDATIONS -> RecommendationsScreen(
                             state = state,
                             preferRussian = preferRussian,
-                            onChangeSettings = controller::updateSettings,
-                            onInspectStep = controller::inspectStepMarket,
-                            onDismissStep = controller::clearInspectedStep,
+                            onChangeSettings = viewModel::updateSettings,
+                            onInspectStep = viewModel::inspectStepMarket,
+                            onDismissStep = viewModel::dismissInspectedStep,
                         )
-                        Screen.LEAGUE_MECHANICS -> LeagueMechanicsScreen(
+                        ThemisScreen.LEAGUE_MECHANICS -> LeagueMechanicsScreen(
                             state = state,
                             preferRussian = preferRussian,
                         )
-                        Screen.ANALYTICS -> AnalyticsScreen(state, preferRussian)
-                        Screen.HISTORY -> HistoryScreen(
+                        ThemisScreen.ANALYTICS -> AnalyticsScreen(state, preferRussian)
+                        ThemisScreen.HISTORY -> HistoryScreen(
                             state = state,
                             preferRussian = preferRussian,
-                            onSelectMarket = controller::selectHistoryMarket,
+                            onSelectMarket = viewModel::selectHistoryMarket,
                         )
-                        Screen.SETTINGS -> SettingsScreen(
+                        ThemisScreen.SETTINGS -> SettingsScreen(
                             settings = state.settings,
                             knownLeagues = state.knownLeagues,
-                            onSave = controller::updateSettings,
+                            onSave = viewModel::updateSettings,
                         )
                     }
                 }
@@ -218,9 +209,23 @@ fun Poe2ThemisApp(controller: AppController) {
 }
 
 @Composable
+private fun CountdownText(
+    nextPollEpochSeconds: Long,
+    nowEpochSecondsFlow: StateFlow<Long>,
+) {
+    val nowEpochSeconds by nowEpochSecondsFlow.collectAsState()
+    Text(
+        text = "Автообновление через ${Formatters.formatCountdown(nextPollEpochSeconds - nowEpochSeconds)}",
+        fontSize = 12.sp,
+        color = ThemisColors.TextSecondary,
+        fontFamily = ThemisMonospaceFont,
+    )
+}
+
+@Composable
 private fun TopSummaryBanner(
     state: DashboardState,
-    nowEpochSeconds: Long,
+    nowEpochSecondsFlow: StateFlow<Long>,
     preferRussian: Boolean,
     onToggleLanguage: () -> Unit,
     onOpenRecommendations: () -> Unit,
@@ -284,11 +289,9 @@ private fun TopSummaryBanner(
                     label = { Text(if (preferRussian) "RU" else "EN", fontWeight = FontWeight.Bold) },
                 )
                 state.nextPollEpochSeconds?.let { nextPoll ->
-                    Text(
-                        text = "Автообновление через ${Formatters.formatCountdown(nextPoll - nowEpochSeconds)}",
-                        fontSize = 12.sp,
-                        color = ThemisColors.TextSecondary,
-                        fontFamily = ThemisMonospaceFont,
+                    CountdownText(
+                        nextPollEpochSeconds = nextPoll,
+                        nowEpochSecondsFlow = nowEpochSecondsFlow,
                     )
                 }
             }
@@ -672,6 +675,7 @@ private fun RecommendationsScreen(
                             color = if (isSelected) ThemisColors.GoldMuted else Color.Transparent,
                             shape = RoundedCornerShape(6.dp),
                         )
+                        .testTag("market_category_${category.name.lowercase()}")
                         .clickable { selectedCategory = category }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -908,6 +912,7 @@ private fun RecommendationsScreen(
                                 CompactPillToggle(
                                     text = label,
                                     selected = state.settings.minPairVolume == presetValue,
+                                    modifier = Modifier.testTag("market_volume_$presetValue"),
                                     onClick = {
                                         if (state.settings.minPairVolume != presetValue) {
                                             onChangeSettings(state.settings.copy(minPairVolume = presetValue))
@@ -919,6 +924,7 @@ private fun RecommendationsScreen(
                                 CompactPillToggle(
                                     text = "≥ ${Formatters.formatVolume(state.settings.minPairVolume)}",
                                     selected = true,
+                                    modifier = Modifier.testTag("market_volume_custom"),
                                     onClick = {},
                                 )
                             }
@@ -936,6 +942,7 @@ private fun RecommendationsScreen(
                                 CompactPillToggle(
                                     text = label,
                                     selected = state.settings.maxGoldFee == presetValue,
+                                    modifier = Modifier.testTag("market_gold_$presetValue"),
                                     onClick = {
                                         if (state.settings.maxGoldFee != presetValue) {
                                             onChangeSettings(state.settings.copy(maxGoldFee = presetValue))
@@ -947,6 +954,7 @@ private fun RecommendationsScreen(
                                 CompactPillToggle(
                                     text = "≤ ${Formatters.formatVolume(state.settings.maxGoldFee)}",
                                     selected = true,
+                                    modifier = Modifier.testTag("market_gold_custom"),
                                     onClick = {},
                                 )
                             }
@@ -1087,11 +1095,27 @@ private fun RecommendationsScreen(
                         },
                     )
                 } else {
+                    var displayedCount by remember(
+                        selectedCategory,
+                        selectedStepCount,
+                        state.settings.minPairVolume,
+                        state.settings.maxGoldFee,
+                        state.settings.rateMode,
+                        state.settings.timeWindow,
+                        state.settings.minProfitPercent,
+                        state.settings.maxCycleLength,
+                        state.settings.league,
+                    ) { mutableStateOf(100) }
+                    val pagedCycles = remember(visibleCycles, displayedCount) {
+                        if (visibleCycles.size <= displayedCount) visibleCycles else visibleCycles.take(displayedCount)
+                    }
+                    val remaining = visibleCycles.size - pagedCycles.size
+
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(visibleCycles, key = { it.signature }) { cycle ->
+                        items(pagedCycles, key = { it.signature }) { cycle ->
                             CycleCard(
                                 cycle = cycle,
                                 matcher = state.itemMatcher,
@@ -1102,6 +1126,18 @@ private fun RecommendationsScreen(
                                     onInspectStep(step.marketId)
                                 },
                             )
+                        }
+                        if (remaining > 0) {
+                            item(key = "load_more_cycles") {
+                                OutlinedButton(
+                                    onClick = { displayedCount += 100 },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("market_cycles_load_more"),
+                                ) {
+                                    Text("Показать ещё (${minOf(100, remaining)} из $remaining)")
+                                }
+                            }
                         }
                     }
                 }
@@ -1410,9 +1446,10 @@ private fun CompactPillToggle(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(if (selected) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
             .border(
@@ -1631,15 +1668,16 @@ private fun CoilItemIcon(
         }
     }
 
-    var bitmap by remember(iconPath) {
-        mutableStateOf(if (iconPath != null) accessor?.getCached?.invoke(iconPath) else null)
-    }
-
-    LaunchedEffect(iconPath, accessor) {
-        if (bitmap == null && iconPath != null && accessor != null) {
-            bitmap = accessor.load(iconPath)
+    val iconFlow = remember(iconPath, accessor) {
+        if (iconPath != null && accessor != null) {
+            accessor.request(iconPath)
+            accessor.icons.map { it[iconPath] }.distinctUntilChanged()
+        } else {
+            null
         }
     }
+    val bitmap by (iconFlow?.collectAsState(initial = accessor?.icons?.value?.get(iconPath))
+        ?: remember { mutableStateOf<ImageBitmap?>(null) })
 
     if (bitmap != null) {
         Image(

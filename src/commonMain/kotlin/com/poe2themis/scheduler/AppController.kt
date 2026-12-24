@@ -75,6 +75,24 @@ class AppController(
     private var latestManifest: MarketDataManifestDto? = null
     private var backgroundHistoryJob: Job? = null
 
+    private var cachedHistoryKey: Triple<String, Long, Int>? = null
+    private var cachedHistoryMidRates: Map<String, List<Double>> = emptyMap()
+    private var cachedCyclesKey: CyclesCacheKey? = null
+    private var cachedCyclesByMode: Map<RateMode, List<ArbitrageCycle>> = emptyMap()
+
+    private data class CyclesCacheKey(
+        val league: String,
+        val timestamp: Long?,
+        val timeWindow: TimeWindow,
+        val minPairVolume: Long,
+        val minProfitPercent: Double,
+        val maxCycleLength: Int,
+        val excludedCurrenciesRaw: String,
+        val marketCount: Int,
+        val catalogSize: Int,
+        val matcherSize: Int,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var schedulerJob: Job? = null
 
@@ -181,6 +199,9 @@ class AppController(
                     } else {
                         reloadAndRecomputeForWindow(newSettings.league, newSettings.timeWindow)
                     }
+                }
+                oldSettings.maxGoldFee != newSettings.maxGoldFee -> {
+                    // Фильтр по золоту применяется только на экране отображения; пересчёт графа не требуется.
                 }
                 else -> {
                     recomputeFromMarkets(
@@ -423,13 +444,32 @@ class AppController(
             },
         )
 
-        val cyclesByMode = RateMode.entries.associateWith { mode ->
-            arbitrageFinder.findCycles(
-                markets = filtered,
-                rateMode = mode,
-                minProfitPercent = settings.minProfitPercent,
-                maxCycleLength = settings.maxCycleLength,
-            )
+        val cyclesCacheKey = CyclesCacheKey(
+            league = settings.league,
+            timestamp = timestamp,
+            timeWindow = settings.timeWindow,
+            minPairVolume = settings.minPairVolume,
+            minProfitPercent = settings.minProfitPercent,
+            maxCycleLength = settings.maxCycleLength,
+            excludedCurrenciesRaw = settings.excludedCurrenciesRaw,
+            marketCount = leagueMarkets.size,
+            catalogSize = currentCatalog.size,
+            matcherSize = currentMatcher.items.size,
+        )
+        val cyclesByMode = if (cachedCyclesKey == cyclesCacheKey && cachedCyclesByMode.isNotEmpty()) {
+            cachedCyclesByMode
+        } else {
+            RateMode.entries.associateWith { mode ->
+                arbitrageFinder.findCycles(
+                    markets = filtered,
+                    rateMode = mode,
+                    minProfitPercent = settings.minProfitPercent,
+                    maxCycleLength = settings.maxCycleLength,
+                )
+            }.also {
+                cachedCyclesKey = cyclesCacheKey
+                cachedCyclesByMode = it
+            }
         }
         val cycles = cyclesByMode[settings.rateMode].orEmpty()
         val modeCounts = cyclesByMode.mapValues { it.value.size }
@@ -445,11 +485,19 @@ class AppController(
         )
 
         val anomalies = if (timestamp != null) {
-            val historyMap = store.loadHistoricalMidRatesByMarket(
-                league = settings.league,
-                beforeTimestamp = timestamp,
-                lookbackHours = 48,
-            )
+            val historyKey = Triple(settings.league, timestamp, loadedGlobalHours.size)
+            val historyMap = if (cachedHistoryKey == historyKey) {
+                cachedHistoryMidRates
+            } else {
+                store.loadHistoricalMidRatesByMarket(
+                    league = settings.league,
+                    beforeTimestamp = timestamp,
+                    lookbackHours = 48,
+                ).also {
+                    cachedHistoryKey = historyKey
+                    cachedHistoryMidRates = it
+                }
+            }
             analyzer.findPriceAnomalies(
                 currentMarkets = filtered,
                 historicalMidRatesByMarketId = historyMap,

@@ -27,7 +27,7 @@ import com.poe2themis.presentation.Poe2ThemisApp
 import com.poe2themis.presentation.theme.LocalThemisMonoFont
 import com.poe2themis.presentation.theme.LocalThemisSansFont
 import com.poe2themis.presentation.theme.ThemisColors
-import com.poe2themis.scheduler.AppController
+import com.poe2themis.presentation.viewmodel.ThemisViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
@@ -52,7 +52,7 @@ fun main() {
     ComposeViewport(root) {
         val fontResolver = LocalFontFamilyResolver.current
         var fontsState by remember { mutableStateOf<LoadedWebFonts?>(null) }
-        val controller = remember { AppController() }
+        val viewModel = remember { ThemisViewModel(autoStart = false) }
 
         LaunchedEffect(Unit) {
             val loaded = loadWebFonts()
@@ -74,12 +74,12 @@ fun main() {
             }
             fontsState = loaded
             hideLoadingOverlay()
-            controller.start()
+            viewModel.start()
         }
 
-        DisposableEffect(controller) {
+        DisposableEffect(viewModel) {
             onDispose {
-                controller.close()
+                viewModel.close()
             }
         }
 
@@ -96,7 +96,7 @@ fun main() {
                 LocalThemisSansFont provides fonts.sans,
                 LocalThemisMonoFont provides fonts.mono,
             ) {
-                Poe2ThemisApp(controller)
+                Poe2ThemisApp(viewModel)
             }
         }
     }

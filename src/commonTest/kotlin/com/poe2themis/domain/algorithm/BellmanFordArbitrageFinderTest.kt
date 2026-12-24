@@ -196,4 +196,49 @@ class BellmanFordArbitrageFinderTest {
         assertTrue(withoutMasking.any { it.steps.size == 2 })
         assertTrue(withMasking.any { it.steps.size == 2 }, "2-step cycle must remain visible when lower-volume edges are added")
     }
+
+    @Test
+    fun `preserves high-volume cycles when more than 500 low-volume cycles have higher profit`() {
+        val highVolumeMarket = market(
+            a = "chaos",
+            b = "divine",
+            rateAtoB = 1.05,
+            rateBtoA = 1.05,
+            volA = 2_000L,
+            volB = 2_000L,
+        )
+        // 600 low-volume (vol = 10) 2-step cycles with much higher profit (+400%)
+        val lowVolumeMarkets = (1..600).map { i ->
+            market(
+                a = "junk_a_$i",
+                b = "junk_b_$i",
+                rateAtoB = 2.5,
+                rateBtoA = 2.0,
+                volA = 10L,
+                volB = 10L,
+            )
+        }
+
+        val allCycles = finder.findCycles(
+            markets = lowVolumeMarkets + highVolumeMarket,
+            rateMode = RateMode.MID,
+            minProfitPercent = 1.0,
+            maxCycleLength = 3,
+        )
+        val highVolOnly = finder.findCycles(
+            markets = listOf(highVolumeMarket),
+            rateMode = RateMode.MID,
+            minProfitPercent = 1.0,
+            maxCycleLength = 3,
+        )
+
+        val highVolSignatures = highVolOnly.map { it.signature }.toSet()
+        val allSignatures = allCycles.map { it.signature }.toSet()
+
+        assertEquals(601, allCycles.size)
+        assertTrue(
+            highVolSignatures.all { it in allSignatures },
+            "All cycles from >=500 volume filter must also appear in unfiltered results",
+        )
+    }
 }

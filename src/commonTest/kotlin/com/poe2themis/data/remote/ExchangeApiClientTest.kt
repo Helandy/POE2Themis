@@ -1,5 +1,6 @@
 package com.poe2themis.data.remote
 
+import com.poe2themis.data.mapper.toDomain
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
