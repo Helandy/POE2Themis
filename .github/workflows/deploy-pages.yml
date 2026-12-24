@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .wasm-dist-cache
-          key: wasm-dist-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'gradle/**', 'src/commonMain/**', 'src/wasmJsMain/kotlin/**', 'src/wasmJsMain/resources/index.html', 'src/wasmJsMain/resources/item_catalog.json', 'scripts/download_fonts.py') }}
+          key: wasm-dist-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'gradle/**', 'src/commonMain/**', 'src/wasmJsMain/kotlin/**', 'src/wasmJsMain/resources/index.html', 'src/wasmJsMain/resources/logo.png', 'src/wasmJsMain/resources/favicon.png', 'src/wasmJsMain/resources/item_catalog.json', 'scripts/download_fonts.py') }}
 
       - name: Setup Java 25 (when Wasm rebuild is needed)
         if: steps.wasm-cache.outputs.cache-hit != 'true'

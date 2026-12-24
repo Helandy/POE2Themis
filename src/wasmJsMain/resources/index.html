@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>POE2Themis — Мониторинг арбитража PoE 2</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="logo.png">
     <style>
         html, body {
             width: 100%;
@@ -30,6 +32,12 @@
             z-index: 9999;
             gap: 14px;
         }
+        .logo {
+            width: 112px;
+            height: 112px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 18px rgba(100, 210, 235, 0.25));
+        }
         .spinner {
             width: 34px;
             height: 34px;
@@ -55,6 +63,7 @@
 </head>
 <body>
     <div id="loading-overlay">
+        <img class="logo" src="logo.png" alt="POE2Themis" />
         <div class="brand">THEMIS · PoE 2</div>
         <div class="spinner"></div>
         <div class="subtitle">Загрузка веб-интерфейса и данных рынка…</div>

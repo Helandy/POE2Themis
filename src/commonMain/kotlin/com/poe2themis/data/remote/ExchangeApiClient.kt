@@ -5,7 +5,10 @@ import com.poe2themis.data.mapper.toDomainEntries
 import com.poe2themis.domain.model.MarketEntry
 import com.poe2themis.platform.createDefaultHttpClientEngine
 import com.poe2themis.platform.currentEpochSeconds
+import com.poe2themis.platform.pruneHttpCache
+import com.poe2themis.platform.readHttpCacheText
 import com.poe2themis.platform.resolvePageAssetUrl
+import com.poe2themis.platform.writeHttpCacheText
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -28,6 +31,7 @@ class ExchangeApiClient(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val userAgent: String? = null,
     private val maxRetries: Int = 3,
+    private val useHttpCache: Boolean = true,
 ) : AutoCloseable {
 
     private val jsonConfig = Json {
@@ -69,16 +73,26 @@ class ExchangeApiClient(
         }
 
     /**
-     * Загружает один предсобранный часовой снимок (`data/hours/<timestamp>.json`) с GitHub Pages.
-     * Поддерживает как компактный формат [CompactHourSnapshotDto], так и сырой формат GGG [CurrencyExchangeResponseDto].
+     * Загружает один предсобранный часовой снимок (`data/hours/<timestamp>.json`).
+     * Сначала проверяет персистентный браузерный кэш (`Cache API`): так как завершённые UTC-часы
+     * неизменяемы, повторные визиты загружают историю с диска пользователя без обращения к сети.
      */
     suspend fun fetchStaticHourEntries(timestamp: Long): Result<List<MarketEntry>> = runCatching {
         val url = resolvePageAssetUrl("data/hours/$timestamp.json")
-        val response = httpClient.get(url)
-        if (!response.status.isSuccess()) {
-            throw IllegalStateException("HTTP ${response.status.value} для data/hours/$timestamp.json")
+        val cached = if (useHttpCache) readHttpCacheText(HOURS_CACHE_NAME, url) else null
+        val rawText = if (cached != null) {
+            cached
+        } else {
+            val response = httpClient.get(url)
+            if (!response.status.isSuccess()) {
+                throw IllegalStateException("HTTP ${response.status.value} для data/hours/$timestamp.json")
+            }
+            val body = response.bodyAsText()
+            if (useHttpCache) {
+                writeHttpCacheText(HOURS_CACHE_NAME, url, body)
+            }
+            body
         }
-        val rawText = response.bodyAsText()
         val root = jsonConfig.parseToJsonElement(rawText).jsonObject
         if ("entries" in root) {
             val compact = jsonConfig.decodeFromJsonElement(CompactHourSnapshotDto.serializer(), root)
@@ -87,6 +101,16 @@ class ExchangeApiClient(
             val raw = jsonConfig.decodeFromJsonElement(CurrencyExchangeResponseDto.serializer(), root)
             raw.markets.mapNotNull { it.toDomain(timestamp) }
         }
+    }
+
+    /**
+     * Удаляет из персистентного кэша устаревшие часовые снимки, вышедшие за окно манифеста.
+     */
+    suspend fun pruneStaticHourCache(activeTimestamps: Collection<Long>) {
+        if (!useHttpCache || activeTimestamps.isEmpty()) return
+        val keepUrls = activeTimestamps
+            .mapTo(HashSet(activeTimestamps.size)) { ts -> resolvePageAssetUrl("data/hours/$ts.json") }
+        pruneHttpCache(HOURS_CACHE_NAME, keepUrls)
     }
 
     suspend fun fetchBundledCatalogJson(): String? = runCatching {
@@ -197,6 +221,7 @@ class ExchangeApiClient(
     companion object {
         const val SECONDS_PER_HOUR = 3600L
         const val DEFAULT_BASE_URL = "https://web.poecdn.com/api/currency-exchange/poe2"
+        const val HOURS_CACHE_NAME = "poe2themis-hours-v1"
 
         fun latestCompletedUtcHour(nowEpochSeconds: Long = currentEpochSeconds()): Long {
             val currentHourStart = (nowEpochSeconds / SECONDS_PER_HOUR) * SECONDS_PER_HOUR

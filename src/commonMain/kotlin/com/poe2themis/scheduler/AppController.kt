@@ -28,7 +28,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +39,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class DashboardState(
     val settings: AppSettings = AppSettings(),
@@ -356,13 +361,27 @@ class AppController(
 
         if (needed.isNotEmpty()) {
             val total = needed.size
-            for ((index, ts) in needed.withIndex()) {
-                _state.update {
-                    it.copy(status = SyncStatus.Syncing("Загрузка истории ${hours}ч: ${index + 1} / $total..."))
+            var completed = 0
+            val semaphore = Semaphore(MAX_CONCURRENT_HOUR_FETCHES)
+            val fetched = coroutineScope {
+                needed.map { ts ->
+                    async {
+                        semaphore.withPermit {
+                            val entries = apiClient.fetchStaticHourEntries(ts).getOrNull()
+                            completed++
+                            _state.update {
+                                it.copy(status = SyncStatus.Syncing("Загрузка истории ${hours}ч: $completed / $total..."))
+                            }
+                            ts to entries
+                        }
+                    }
+                }.awaitAll()
+            }
+            for ((ts, entries) in fetched) {
+                if (entries != null) {
+                    store.saveMarkets(entries)
+                    loadedGlobalHours += ts
                 }
-                val entries = apiClient.fetchStaticHourEntries(ts).getOrNull() ?: continue
-                store.saveMarkets(entries)
-                loadedGlobalHours += ts
             }
             val updatedLeagues = (_state.value.knownLeagues + store.loadKnownLeagues()).distinct().sorted()
             _state.update { it.copy(knownLeagues = updatedLeagues) }
@@ -384,14 +403,32 @@ class AppController(
         if (remaining.isEmpty()) return
 
         backgroundHistoryJob = scope.launch {
+            // Очищаем устаревшие часовые снимки за пределами окна 72ч в браузерном Cache API.
+            apiClient.pruneStaticHourCache(allTimestamps.sortedDescending().take(72))
+
+            val semaphore = Semaphore(MAX_CONCURRENT_HOUR_FETCHES)
             var addedAny = false
-            for (ts in remaining) {
+            for (batch in remaining.chunked(MAX_CONCURRENT_HOUR_FETCHES * 2)) {
                 if (!isActive) return@launch
-                if (ts in loadedGlobalHours) continue
-                val entries = apiClient.fetchStaticHourEntries(ts).getOrNull() ?: continue
-                store.saveMarkets(entries)
-                loadedGlobalHours += ts
-                addedAny = true
+                val fetched = coroutineScope {
+                    batch
+                        .filter { it !in loadedGlobalHours }
+                        .map { ts ->
+                            async {
+                                semaphore.withPermit {
+                                    ts to apiClient.fetchStaticHourEntries(ts).getOrNull()
+                                }
+                            }
+                        }
+                        .awaitAll()
+                }
+                for ((ts, entries) in fetched) {
+                    if (entries != null) {
+                        store.saveMarkets(entries)
+                        loadedGlobalHours += ts
+                        addedAny = true
+                    }
+                }
             }
             if (addedAny && _state.value.status !is SyncStatus.Syncing) {
                 val cur = _state.value.settings
@@ -565,5 +602,6 @@ class AppController(
 
     companion object {
         private const val LAST_SYNCED_KEY = "last_synced_hour_timestamp"
+        private const val MAX_CONCURRENT_HOUR_FETCHES = 6
     }
 }

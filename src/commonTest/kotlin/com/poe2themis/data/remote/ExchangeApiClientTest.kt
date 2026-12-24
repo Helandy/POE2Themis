@@ -176,7 +176,7 @@ class ExchangeApiClientTest {
             }
         }
 
-        ExchangeApiClient(engine = engine).use { client ->
+        ExchangeApiClient(engine = engine, useHttpCache = false).use { client ->
             val manifest = client.fetchStaticManifest(cacheBustSeconds = 1L).getOrThrow()
             assertEquals(hourTs, manifest.latestTimestamp)
             assertEquals(listOf("Conquerors of Wraeclast"), manifest.leagues)

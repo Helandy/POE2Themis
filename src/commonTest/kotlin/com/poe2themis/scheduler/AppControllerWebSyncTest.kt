@@ -65,7 +65,7 @@ class AppControllerWebSyncTest {
         }
 
         val controller = AppController(
-            apiClient = ExchangeApiClient(engine = engine),
+            apiClient = ExchangeApiClient(engine = engine, useHttpCache = false),
             poeNinjaClient = PoeNinjaCatalogClient(engine = engine),
             store = MarketStore(),
             settingsRepository = SettingsRepository(storageKey = "test.settings"),

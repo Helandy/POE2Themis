@@ -125,7 +125,9 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                     containerColor = ThemisColors.Surface,
                     modifier = Modifier.fillMaxHeight().width(104.dp),
                 ) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
+                    AppLogo(sizeDp = 56)
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = "THEMIS",
                         color = ThemisColors.Gold,
@@ -205,6 +207,35 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
             }
         }
     }
+    }
+}
+
+@Composable
+private fun AppLogo(sizeDp: Int = 56) {
+    val accessor = LocalIconAccessor.current
+    val logoPath = "logo.png"
+    val logoFlow = remember(accessor) {
+        if (accessor != null) {
+            accessor.request(logoPath)
+            accessor.icons.map { it[logoPath] }.distinctUntilChanged()
+        } else {
+            null
+        }
+    }
+    val bitmap by (logoFlow?.collectAsState(initial = accessor?.icons?.value?.get(logoPath))
+        ?: remember { mutableStateOf<ImageBitmap?>(null) })
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!,
+            contentDescription = "POE2Themis",
+            modifier = Modifier
+                .width(sizeDp.dp)
+                .height(sizeDp.dp)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+    } else {
+        Spacer(Modifier.height(sizeDp.dp))
     }
 }
 
