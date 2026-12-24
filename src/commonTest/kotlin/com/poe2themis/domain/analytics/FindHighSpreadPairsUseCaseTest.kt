@@ -1,14 +1,17 @@
 package com.poe2themis.domain.analytics
 
+import com.poe2themis.domain.usecase.*
+
 import com.poe2themis.domain.model.MarketEntry
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class MarketAnalyzerTest {
+class FindHighSpreadPairsUseCaseTest {
 
-    private val analyzer = MarketAnalyzer()
+    private val findSpread = FindHighSpreadPairsUseCase()
+    private val findAnomalies = FindPriceAnomaliesUseCase()
 
     private fun entry(id: String, low: Double, high: Double) = MarketEntry(
         league = "Conquerors of Wraeclast",
@@ -36,7 +39,7 @@ class MarketAnalyzerTest {
             entry("medium", low = 1.0, high = 1.2),
         )
 
-        val result = analyzer.findHighSpreadPairs(pairs, minSpreadPercent = 10.0)
+        val result = findSpread(pairs, minSpreadPercent = 10.0)
         assertEquals(listOf("wide", "medium"), result.map { it.entry.marketId })
     }
 
@@ -51,7 +54,7 @@ class MarketAnalyzerTest {
             "spike" to listOf(10.0, 10.0, 10.2),
         )
 
-        val anomalies = analyzer.findPriceAnomalies(current, history, minDeviationPercent = 20.0)
+        val anomalies = findAnomalies(current, history, minDeviationPercent = 20.0)
         assertEquals(1, anomalies.size)
         assertEquals("spike", anomalies.first().entry.marketId)
         assertTrue(abs(anomalies.first().deviationPercent - 40.0) < 0.01)

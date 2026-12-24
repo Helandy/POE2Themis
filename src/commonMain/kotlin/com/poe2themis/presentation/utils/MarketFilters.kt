@@ -67,7 +67,6 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.ArbitrageEdge
@@ -75,7 +74,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -142,7 +141,7 @@ internal fun rawIdMatchesCurrencyFilter(rawId: String, filter: QuoteCurrencyFilt
     }
 }
 
-internal fun quoteMatchesCurrencyFilter(quote: PairQuoteView, filter: QuoteCurrencyFilter): Boolean {
+internal fun quoteMatchesCurrencyFilter(quote: PairQuote, filter: QuoteCurrencyFilter): Boolean {
     if (filter == QuoteCurrencyFilter.ALL) return true
     return rawIdMatchesCurrencyFilter(quote.itemCurrency, filter) ||
         rawIdMatchesCurrencyFilter(quote.quoteCurrency, filter)
@@ -156,7 +155,7 @@ internal fun cycleMatchesCurrencyFilter(cycle: ArbitrageCycle, filter: QuoteCurr
 }
 
 internal fun pairQuoteMatchesCategory(
-    quote: PairQuoteView,
+    quote: PairQuote,
     category: MarketCategory,
     matcher: ItemNameMatcher,
     catalog: PoeNinjaCatalog,

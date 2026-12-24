@@ -40,7 +40,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,7 +67,6 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.ArbitrageEdge
@@ -76,7 +74,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity

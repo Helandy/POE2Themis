@@ -1,16 +1,15 @@
-package com.poe2themis.domain.filter
+package com.poe2themis.domain.usecase
 
 import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
 import com.poe2themis.domain.model.RateMode
 
-/**
- * Filters out illiquid currency pairs, excluded currencies, same-league-category swaps,
- * and entries with invalid ratios.
- */
-class MarketVolumeFilter {
-    fun filter(
+/** Фильтрация пар перед аналитикой: малый объём, исключённые валюты, пары внутри одной категории механик и невалидные курсы. */
+class FilterMarketsByVolumeUseCase {
+
+    /** Оставляет ликвидные пары с валидными курсами в исходном порядке. */
+    operator fun invoke(
         entries: List<MarketEntry>,
         minPairVolume: Long,
         excludedCurrencies: Set<String> = emptySet(),
@@ -43,6 +42,7 @@ class MarketVolumeFilter {
         }
     }
 
+    /** True, если обе валюты — в одной не-`CURRENCY` категории механик. */
     private fun isSameLeagueCategorySwap(
         currencyA: String,
         currencyB: String,

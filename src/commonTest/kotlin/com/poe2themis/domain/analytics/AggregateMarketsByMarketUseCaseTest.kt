@@ -1,14 +1,17 @@
 package com.poe2themis.domain.analytics
 
+import com.poe2themis.domain.usecase.*
+
 import com.poe2themis.domain.model.MarketEntry
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class MarketAggregatorTest {
+class AggregateMarketsByMarketUseCaseTest {
 
-    private val aggregator = MarketAggregator()
+    private val aggregate = AggregateMarketsByMarketUseCase()
+    private val buildQuotes = BuildPairQuotesUseCase()
 
     @Test
     fun `aggregateByMarket sums volumes and computes min-max rate bounds`() {
@@ -47,7 +50,7 @@ class MarketAggregatorTest {
             timestamp = 4600L,
         )
 
-        val result = aggregator.aggregateByMarket(listOf(h1, h2))
+        val result = aggregate(listOf(h1, h2))
         assertEquals(1, result.size)
 
         val agg = result.first()
@@ -84,7 +87,7 @@ class MarketAggregatorTest {
             timestamp = 1000L,
         )
 
-        val quotes = aggregator.buildPairQuotes(listOf(runeVsChaos))
+        val quotes = buildQuotes(listOf(runeVsChaos))
         assertEquals(1, quotes.size)
 
         val q = quotes.first()
@@ -122,7 +125,7 @@ class MarketAggregatorTest {
             )
         }
 
-        val agg = aggregator.aggregateByMarket(hours, trimFraction = 0.10).single()
+        val agg = aggregate(hours, trimFraction = 0.10).single()
         // Sorted lows: [1, 100, 100, ..., 100] -> P10 = index 1.0 -> 100.0 (outlier 1.0 dropped)
         // Sorted highs: [120, 120, ..., 120, 490] -> P90 = index 9.0 -> 120.0 (outlier 490.0 dropped)
         assertEquals(100.0, agg.lowestRateAtoB)
@@ -149,7 +152,7 @@ class MarketAggregatorTest {
             timestamp = 1000L,
         )
 
-        val q = aggregator.buildPairQuotes(listOf(entry), rangeTrimFraction = 0.10).single()
+        val q = buildQuotes(listOf(entry), rangeTrimFraction = 0.10).single()
         assertEquals(11.0, q.buyPrice)
         assertEquals(19.0, q.sellPrice)
         assertEquals(8.0, q.absoluteDiff)

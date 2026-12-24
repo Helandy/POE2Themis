@@ -1,57 +1,11 @@
 package com.poe2themis.domain.catalog
 
-import com.poe2themis.domain.model.MarketCategory
-import com.poe2themis.platform.loadBundledCatalogJsonOrNull
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-
-@Serializable
-data class BundledCatalogDto(
-    val items: List<CatalogItem> = emptyList(),
-)
-
-@Serializable
-data class CatalogItem(
-    val id: String = "",
-    val nameEn: String = "",
-    val nameRu: String = "",
-    val categoryId: String = "",
-    val categoryEn: String = "",
-    val categoryRu: String = "",
-    val imageUrl: String = "",
-    val localIcon: String = "",
-    val goldFee: Int = 0,
-    val aliases: List<String> = emptyList(),
-) {
-    val marketCategory: MarketCategory?
-        get() = when (categoryId.trim().lowercase()) {
-            "currency" -> MarketCategory.CURRENCY
-            "fragments" -> MarketCategory.FRAGMENTS
-            "essences" -> MarketCategory.ESSENCE
-            "delirium" -> MarketCategory.DELIRIUM
-            "breach" -> MarketCategory.BREACH
-            "abyss" -> MarketCategory.ABYSS
-            "runes" -> MarketCategory.RUNES
-            "soulcores" -> MarketCategory.SOUL_CORES
-            "idols" -> MarketCategory.IDOLS
-            "uncutgems" -> MarketCategory.UNCUT_GEMS
-            "expedition" -> MarketCategory.EXPEDITION
-            "ritual" -> MarketCategory.RITUAL
-            "verisium", "conquerors", "forgemarks" -> MarketCategory.CONQUERORS
-            "atziristemple", "vaal" -> MarketCategory.TEMPLE
-            "lineagesupportgems", "gems" -> MarketCategory.GEMS
-            "talismans" -> MarketCategory.IDOLS
-            else -> null
-        }
-
-    fun displayName(preferRussian: Boolean): String =
-        if (preferRussian && nameRu.isNotBlank()) nameRu else nameEn.ifBlank { nameRu }
-}
 
 /**
- * Matches raw GGG Currency Exchange API item identifiers (e.g.
+ * Чистое сопоставление идентификаторов GGG Currency Exchange API (например,
  * `Metadata/Items/Currency/CurrencyAddModToRare`, `SkillGemUncut15`, `TalismanBoar`)
- * against the bundled EN/RU catalog loaded from `item_catalog.json`.
+ * с доменными записями встроенного EN/RU каталога. Загрузка и парсинг JSON —
+ * ответственность data-слоя ([com.poe2themis.data.catalog.BundledCatalogLoader]).
  */
 class ItemNameMatcher(
     val items: List<CatalogItem>,
@@ -200,25 +154,11 @@ class ItemNameMatcher(
     )
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
         private val splitCamelRegex = Regex("([a-z])([A-Z])")
         private val splitAlphaNumRegex = Regex("([A-Za-z])(\\d+)")
         private val nonAlphaNumRegex = Regex("[^a-zA-Z0-9]+")
         private val numberRegex = Regex("\\d+")
         private val stopWords = setOf("of", "the", "a", "an", "to", "in", "on", "for", "and", "orb", "level", "currency", "item")
-
-        fun fromJson(rawJson: String): ItemNameMatcher {
-            if (rawJson.isBlank()) return ItemNameMatcher(emptyList())
-            val dto = runCatching {
-                json.decodeFromString<BundledCatalogDto>(rawJson)
-            }.getOrDefault(BundledCatalogDto())
-            return ItemNameMatcher(dto.items.filter { it.id != "sep" && it.nameEn.isNotBlank() })
-        }
-
-        fun loadBundled(): ItemNameMatcher {
-            val raw = loadBundledCatalogJsonOrNull() ?: return ItemNameMatcher(emptyList())
-            return fromJson(raw)
-        }
 
         internal fun normalize(value: String): String = buildString(value.length) {
             for (ch in value) {

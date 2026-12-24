@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.viewmodel.compose.viewModel as lifecycleViewModel
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +52,7 @@ fun main() {
     ComposeViewport(root) {
         val fontResolver = LocalFontFamilyResolver.current
         var fontsState by remember { mutableStateOf<LoadedWebFonts?>(null) }
-        val viewModel = remember { ThemisViewModel(autoStart = false) }
+        val viewModel: ThemisViewModel = lifecycleViewModel(factory = ThemisViewModel.factory(autoStart = false))
 
         LaunchedEffect(Unit) {
             val loaded = loadWebFonts()
@@ -75,12 +75,6 @@ fun main() {
             fontsState = loaded
             hideLoadingOverlay()
             viewModel.start()
-        }
-
-        DisposableEffect(viewModel) {
-            onDispose {
-                viewModel.close()
-            }
         }
 
         val fonts = fontsState

@@ -1,12 +1,12 @@
-package com.poe2themis.domain.filter
+package com.poe2themis.domain.usecase
 
 import com.poe2themis.domain.model.MarketEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class MarketVolumeFilterTest {
+class FilterMarketsByVolumeUseCaseTest {
 
-    private val filter = MarketVolumeFilter()
+    private val filter = FilterMarketsByVolumeUseCase()
 
     private fun entry(
         id: String,
@@ -42,7 +42,7 @@ class MarketVolumeFilterTest {
             entry("invalid", "regal", "vaal", volA = 500, volB = 500, rate = 0.0),
         )
 
-        val result = filter.filter(
+        val result = filter(
             entries = items,
             minPairVolume = 50L,
             excludedCurrencies = setOf("Gold"),
@@ -61,7 +61,7 @@ class MarketVolumeFilterTest {
             entry("rune_to_essence", "CurrencyRuneIron", "CurrencyEssenceGreed", volA = 500, volB = 500),
         )
 
-        val result = filter.filter(entries = items, minPairVolume = 50L)
+        val result = filter(entries = items, minPairVolume = 50L)
 
         assertEquals(
             listOf("currency_pair", "chaos_to_omen", "rune_to_essence"),

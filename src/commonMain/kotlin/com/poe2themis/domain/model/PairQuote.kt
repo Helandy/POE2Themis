@@ -3,7 +3,7 @@ package com.poe2themis.domain.model
 
 /** Нормализованная котировка пары валют (покупка/продажа) для экрана «Рынок». */
 
-data class PairQuoteView(
+data class PairQuote(
     val entry: MarketEntry,
     val itemCurrency: String,
     val quoteCurrency: String,

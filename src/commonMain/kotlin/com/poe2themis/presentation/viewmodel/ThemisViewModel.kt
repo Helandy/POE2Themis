@@ -1,15 +1,17 @@
 package com.poe2themis.presentation.viewmodel
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.poe2themis.data.settings.AppSettings
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.poe2themis.platform.copyTextToClipboard
 import com.poe2themis.platform.currentEpochSeconds
+import com.poe2themis.presentation.mvi.BaseViewModel
+import com.poe2themis.presentation.mvi.NoEffect
 import com.poe2themis.scheduler.AppController
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,18 +24,22 @@ import kotlinx.coroutines.launch
  * ViewModel корневого интерфейса POE2Themis.
  * Владеет жизненным циклом [AppController], секундным таймером автообновления и
  * дедуплицированным кэшем иконок, убирая `LaunchedEffect`-загрузки и тикеры из Composable.
+ * UI-действия приходят только через [ThemisContract.Event] → [onEvent].
  */
 class ThemisViewModel(
     private val controller: AppController = AppController(),
     autoStart: Boolean = true,
-) : AutoCloseable {
+) : BaseViewModel<ThemisContract.State, ThemisContract.Event, NoEffect>(
+        initialState = ThemisContract.State(dashboard = controller.state.value),
+    ) {
 
+    // Отдельный scope на Dispatchers.Default (как в исходной реализации): подписка на
+    // DashboardState и загрузка иконок не должны зависеть от Main-диспетчера,
+    // который в тестах заменяется тестовым диспетчером и не отпускает runTest.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tickerJob: Job? = null
     private var started = false
-
-    private val _uiState = MutableStateFlow(ThemisUiState(dashboard = controller.state.value))
-    val uiState: StateFlow<ThemisUiState> = _uiState.asStateFlow()
+    private var closed = false
 
     /** Отдельный поток текущего Unix-времени (секунды), на который подписан только индикатор обратного отсчёта. */
     private val _nowEpochSeconds = MutableStateFlow(currentEpochSeconds())
@@ -49,7 +55,7 @@ class ThemisViewModel(
     init {
         scope.launch {
             controller.state.collect { dashboard ->
-                _uiState.update { it.copy(dashboard = dashboard) }
+                setState { copy(dashboard = dashboard) }
             }
         }
         if (autoStart) {
@@ -65,38 +71,22 @@ class ThemisViewModel(
         startTicker()
     }
 
-    fun selectScreen(screen: ThemisScreen) {
-        _uiState.update { current ->
-            if (current.currentScreen == screen) current else current.copy(currentScreen = screen)
+    override fun onEvent(event: ThemisContract.Event) {
+        when (event) {
+            is ThemisContract.Event.SelectScreen -> {
+                if (event.screen != currentState.currentScreen) {
+                    setState { copy(currentScreen = event.screen) }
+                }
+            }
+            ThemisContract.Event.ToggleLanguage -> setState { copy(preferRussian = !preferRussian) }
+            is ThemisContract.Event.UpdateSettings -> controller.updateSettings(event.settings)
+            is ThemisContract.Event.SelectHistoryMarket -> controller.selectHistoryMarket(event.marketId)
+            is ThemisContract.Event.InspectStepMarket -> controller.inspectStepMarket(event.marketId)
+            ThemisContract.Event.DismissInspectedStep -> controller.clearInspectedStep()
+            ThemisContract.Event.SyncNow -> controller.syncNow()
+            is ThemisContract.Event.CopyToClipboard -> copyTextToClipboard(event.text)
+            is ThemisContract.Event.RequestIcon -> requestIcon(event.iconPath)
         }
-    }
-
-    fun toggleLanguage() {
-        _uiState.update { it.copy(preferRussian = !it.preferRussian) }
-    }
-
-    fun updateSettings(newSettings: AppSettings) {
-        controller.updateSettings(newSettings)
-    }
-
-    fun selectHistoryMarket(marketId: String) {
-        controller.selectHistoryMarket(marketId)
-    }
-
-    fun inspectStepMarket(marketId: String) {
-        controller.inspectStepMarket(marketId)
-    }
-
-    fun dismissInspectedStep() {
-        controller.clearInspectedStep()
-    }
-
-    fun syncNow() {
-        controller.syncNow()
-    }
-
-    fun copyToClipboard(text: String) {
-        copyTextToClipboard(text)
     }
 
     fun getCachedIcon(iconPath: String): ImageBitmap? =
@@ -106,7 +96,7 @@ class ThemisViewModel(
      * Запрашивает асинхронную загрузку статической иконки.
      * Повторные запросы для уже загружающегося или отсутствующего файла игнорируются.
      */
-    fun requestIcon(iconPath: String) {
+    private fun requestIcon(iconPath: String) {
         if (iconPath.isBlank()) return
         if (iconPath in _icons.value || iconPath in inFlightIcons || iconPath in failedIcons) return
 
@@ -143,9 +133,26 @@ class ThemisViewModel(
         }
     }
 
-    override fun close() {
+    /** Идемпотентное завершение: отмена тикера и закрытие [AppController]. Вызывается из [onCleared]. */
+    fun close() {
+        if (closed) return
+        closed = true
         tickerJob?.cancel()
         scope.cancel()
         controller.close()
+    }
+
+    override fun onCleared() {
+        close()
+    }
+
+    companion object {
+        /** Фабрика для composable `viewModel()`: корневой VM без явного конструктора. */
+        fun factory(autoStart: Boolean = true): androidx.lifecycle.ViewModelProvider.Factory =
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: kotlin.reflect.KClass<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T =
+                    ThemisViewModel(autoStart = autoStart) as T
+            }
     }
 }

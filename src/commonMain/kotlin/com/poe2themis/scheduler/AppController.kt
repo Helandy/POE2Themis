@@ -1,6 +1,7 @@
 package com.poe2themis.scheduler
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.poe2themis.data.catalog.BundledCatalogLoader
 import com.poe2themis.data.local.MarketStore
 import com.poe2themis.data.remote.ExchangeApiClient
 import com.poe2themis.data.remote.MarketDataManifestDto
@@ -8,15 +9,17 @@ import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.remote.PoeNinjaCatalogClient
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.data.settings.SettingsRepository
-import com.poe2themis.domain.algorithm.BellmanFordArbitrageFinder
-import com.poe2themis.domain.analytics.MarketAggregator
-import com.poe2themis.domain.analytics.MarketAnalyzer
 import com.poe2themis.domain.catalog.ItemNameMatcher
-import com.poe2themis.domain.filter.MarketVolumeFilter
+import com.poe2themis.domain.usecase.AggregateMarketsByMarketUseCase
+import com.poe2themis.domain.usecase.BuildPairQuotesUseCase
+import com.poe2themis.domain.usecase.FilterMarketsByVolumeUseCase
+import com.poe2themis.domain.usecase.FindArbitrageCyclesUseCase
+import com.poe2themis.domain.usecase.FindHighSpreadPairsUseCase
+import com.poe2themis.domain.usecase.FindPriceAnomaliesUseCase
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -38,7 +41,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 data class DashboardState(
@@ -55,7 +60,7 @@ data class DashboardState(
     val catalog: PoeNinjaCatalog = PoeNinjaCatalog.EMPTY,
     val spreadOpportunities: List<SpreadOpportunity> = emptyList(),
     val priceAnomalies: List<PriceAnomaly> = emptyList(),
-    val pairQuotes: List<PairQuoteView> = emptyList(),
+    val pairQuotes: List<PairQuote> = emptyList(),
     val loadedHoursInWindow: Int = 0,
     val selectedHistoryMarketId: String? = null,
     val selectedHistoryEntries: List<MarketEntry> = emptyList(),
@@ -68,17 +73,26 @@ class AppController(
     private val poeNinjaClient: PoeNinjaCatalogClient = PoeNinjaCatalogClient(),
     private val store: MarketStore = MarketStore(),
     private val settingsRepository: SettingsRepository = SettingsRepository(),
-    private val volumeFilter: MarketVolumeFilter = MarketVolumeFilter(),
-    private val arbitrageFinder: BellmanFordArbitrageFinder = BellmanFordArbitrageFinder(),
-    private val analyzer: MarketAnalyzer = MarketAnalyzer(),
-    private val aggregator: MarketAggregator = MarketAggregator(),
+    private val filterMarkets: FilterMarketsByVolumeUseCase = FilterMarketsByVolumeUseCase(),
+    private val findArbitrageCycles: FindArbitrageCyclesUseCase = FindArbitrageCyclesUseCase(),
+    private val findHighSpreadPairs: FindHighSpreadPairsUseCase = FindHighSpreadPairsUseCase(),
+    private val findPriceAnomalies: FindPriceAnomaliesUseCase = FindPriceAnomaliesUseCase(),
+    private val aggregateMarkets: AggregateMarketsByMarketUseCase = AggregateMarketsByMarketUseCase(),
+    private val buildPairQuotes: BuildPairQuotesUseCase = BuildPairQuotesUseCase(),
 ) : AutoCloseable {
 
     private val loadedGlobalHours = HashSet<Long>()
     private var latestManifest: MarketDataManifestDto? = null
 
+    // Вся сетевая, файловая и вычислительная работа — только на Dispatchers.Default:
+    // ни один launch/suspend-вызов не должен выполняться на Main (UI-потоке).
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var schedulerJob: Job? = null
+    private var syncJob: Job? = null
+    private var catalogRefreshJob: Job? = null
+    // Сериализует догрузку часов окна: параллельные вызовы (синк и смена
+    // настроек) не должны тянуть одни и те же часы дважды.
+    private val windowLoadMutex = Mutex()
 
     private val computationCache = MarketComputationCache()
     private val iconLoader = IconLoader(poeNinjaClient)
@@ -96,11 +110,12 @@ class AppController(
     )
 
     private val initialSettings = settingsRepository.load()
-    private val bundledMatcher = ItemNameMatcher.loadBundled()
+    // Встроенный каталог намеренно НЕ парсится в конструкторе: разбор JSON
+    // и построение индексов — синхронная тяжёлая работа, а конструктор
+    // вызывается из Main. Каталог загружается в start() на Dispatchers.Default.
     private val _state = MutableStateFlow(
         DashboardState(
             settings = initialSettings,
-            itemMatcher = bundledMatcher,
             nextPollEpochSeconds = if (initialSettings.autoRefreshEnabled) {
                 ExchangeApiClient.nextPollEpochSeconds(intervalMinutes = initialSettings.pollIntervalMinutes)
             } else {
@@ -112,12 +127,32 @@ class AppController(
 
     fun start() {
         scope.launch {
+            loadBundledCatalog()
             ensureBundledCatalogLoaded()
-            launch { refreshPoeNinjaCatalog(_state.value.settings.league) }
+            refreshPoeNinjaCatalogAsync(_state.value.settings.league)
             if (_state.value.settings.autoRefreshEnabled) {
                 restartScheduler()
             }
-            performSync()
+            launchSync()
+        }
+    }
+
+    /**
+     * Запускает [performSync], только если синк не идёт. Защита от дублей:
+     * повторный `syncNow()` до того, как первый синк успел выставить статус
+     * `Syncing`, раньше запускал второй параллельный синк.
+     */
+    private fun launchSync(): Job? {
+        if (syncJob?.isActive == true) return null
+        syncJob = scope.launch { performSync() }
+        return syncJob
+    }
+
+    /** Синхронный разбор встроенного каталога — только на Dispatchers.Default. */
+    private fun loadBundledCatalog() {
+        val matcher = BundledCatalogLoader.loadBundled()
+        if (matcher.items.isNotEmpty()) {
+            _state.update { it.copy(itemMatcher = matcher) }
         }
     }
 
@@ -128,13 +163,19 @@ class AppController(
     private suspend fun ensureBundledCatalogLoaded() {
         if (_state.value.itemMatcher.items.isNotEmpty()) return
         val rawJson = apiClient.fetchBundledCatalogJson() ?: return
-        val loadedMatcher = ItemNameMatcher.fromJson(rawJson)
+        val loadedMatcher = BundledCatalogLoader.fromJson(rawJson)
         if (loadedMatcher.items.isNotEmpty()) {
             _state.update { it.copy(itemMatcher = loadedMatcher) }
         }
     }
 
-    private suspend fun refreshPoeNinjaCatalog(league: String) {
+    /** Перезапускает обновление каталога PoE Ninja, отменяя предыдущий запрос. */
+    private fun refreshPoeNinjaCatalogAsync(league: String) {
+        catalogRefreshJob?.cancel()
+        catalogRefreshJob = scope.launch { fetchPoeNinjaCatalog(league) }
+    }
+
+    private suspend fun fetchPoeNinjaCatalog(league: String) {
         val loaded = runCatching { poeNinjaClient.fetchCatalog(league) }.getOrNull() ?: return
         if (loaded.size > 0) {
             _state.update { it.copy(catalog = loaded) }
@@ -149,10 +190,7 @@ class AppController(
     }
 
     fun syncNow() {
-        if (_state.value.status is SyncStatus.Syncing) return
-        scope.launch {
-            performSync()
-        }
+        launchSync()
     }
 
     fun updateSettings(newSettings: AppSettings) {
@@ -178,7 +216,7 @@ class AppController(
         scope.launch {
             when {
                 oldSettings.league != newSettings.league -> {
-                    launch { refreshPoeNinjaCatalog(newSettings.league) }
+                    refreshPoeNinjaCatalogAsync(newSettings.league)
                     if (newSettings.timeWindow == TimeWindow.HOURS_24) {
                         ensureWindowHoursLoaded(newSettings.league, TimeWindow.HOURS_24.hours)
                     } else {
@@ -256,7 +294,9 @@ class AppController(
 
                 val waitMs = ((nextPoll - now).coerceAtLeast(10L)) * 1000L
                 delay(waitMs)
-                performSync()
+                // Если синк уже идёт (ручной syncNow), не запускаем второй:
+                // дождёмся текущего и перейдём к следующей итерации.
+                launchSync()?.join()
             }
         }
     }
@@ -336,6 +376,10 @@ class AppController(
      * Догружает часы для выбранного окна (например, 24ч) из списка опубликованных снимков в `manifest.json`.
      */
     private suspend fun ensureWindowHoursLoaded(league: String, hours: Int) {
+        windowLoadMutex.withLock { ensureWindowHoursLoadedLocked(league, hours) }
+    }
+
+    private suspend fun ensureWindowHoursLoadedLocked(league: String, hours: Int) {
         val manifestTimestamps = latestManifest?.timestamps?.distinct()?.sorted().orEmpty()
         if (manifestTimestamps.isEmpty()) {
             reloadAndRecomputeForWindow(league, _state.value.settings.timeWindow)
@@ -397,7 +441,7 @@ class AppController(
                 val fromTs = latestTs - (window.hours - 1) * ExchangeApiClient.SECONDS_PER_HOUR
                 val existing = store.loadExistingTimestamps(league, fromTs, latestTs)
                 val rangeEntries = store.loadMarketsInRange(league, fromTs, latestTs)
-                val aggregated = aggregator.aggregateByMarket(rangeEntries)
+                val aggregated = aggregateMarkets(rangeEntries)
                 recomputeFromMarkets(aggregated, latestTs, loadedHoursInWindow = existing.size)
             }
         }
@@ -411,7 +455,7 @@ class AppController(
         val settings = _state.value.settings
         val currentMatcher = _state.value.itemMatcher
         val currentCatalog = _state.value.catalog
-        val filtered = volumeFilter.filter(
+        val filtered = filterMarkets(
             entries = leagueMarkets,
             minPairVolume = settings.minPairVolume,
             excludedCurrencies = settings.excludedCurrencies,
@@ -439,7 +483,7 @@ class AppController(
         )
         val cyclesByMode = computationCache.cycles(cyclesCacheKey) {
             RateMode.entries.associateWith { mode ->
-                arbitrageFinder.findCycles(
+                findArbitrageCycles(
                     markets = filtered,
                     rateMode = mode,
                     minProfitPercent = settings.minProfitPercent,
@@ -450,12 +494,12 @@ class AppController(
         val cycles = cyclesByMode[settings.rateMode].orEmpty()
         val modeCounts = cyclesByMode.mapValues { it.value.size }
 
-        val pairQuotes = aggregator.buildPairQuotes(
+        val pairQuotes = buildPairQuotes(
             markets = filtered,
-            rangeTrimFraction = if (settings.timeWindow == TimeWindow.HOUR_1) MarketAggregator.DEFAULT_TRIM_FRACTION else 0.0,
+            rangeTrimFraction = if (settings.timeWindow == TimeWindow.HOUR_1) BuildPairQuotesUseCase.DEFAULT_TRIM_FRACTION else 0.0,
         )
 
-        val spreads = analyzer.findHighSpreadPairs(
+        val spreads = findHighSpreadPairs(
             markets = filtered,
             minSpreadPercent = settings.minSpreadPercent,
         )
@@ -469,7 +513,7 @@ class AppController(
                     lookbackHours = 48,
                 )
             }
-            analyzer.findPriceAnomalies(
+            findPriceAnomalies(
                 currentMarkets = filtered,
                 historicalMidRatesByMarketId = historyMap,
                 minDeviationPercent = settings.minAnomalyDeviationPercent,

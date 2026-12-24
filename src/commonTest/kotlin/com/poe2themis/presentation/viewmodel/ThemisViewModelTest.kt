@@ -28,14 +28,14 @@ class ThemisViewModelTest {
         )
         val viewModel = ThemisViewModel(controller = controller, autoStart = false)
         try {
-            assertEquals(ThemisScreen.RECOMMENDATIONS, viewModel.uiState.value.currentScreen)
-            assertTrue(viewModel.uiState.value.preferRussian)
+            assertEquals(ThemisScreen.RECOMMENDATIONS, viewModel.state.value.currentScreen)
+            assertTrue(viewModel.state.value.preferRussian)
 
-            viewModel.selectScreen(ThemisScreen.ANALYTICS)
-            viewModel.toggleLanguage()
+            viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.ANALYTICS))
+            viewModel.setEvent(ThemisContract.Event.ToggleLanguage)
 
-            assertEquals(ThemisScreen.ANALYTICS, viewModel.uiState.value.currentScreen)
-            assertFalse(viewModel.uiState.value.preferRussian)
+            assertEquals(ThemisScreen.ANALYTICS, viewModel.state.value.currentScreen)
+            assertFalse(viewModel.state.value.preferRussian)
         } finally {
             viewModel.close()
         }
@@ -56,10 +56,10 @@ class ThemisViewModelTest {
         )
         val viewModel = ThemisViewModel(controller = controller, autoStart = false)
         try {
-            viewModel.requestIcon("icons/nonexistent.png")
-            viewModel.requestIcon("icons/nonexistent.png")
+            viewModel.setEvent(ThemisContract.Event.RequestIcon("icons/nonexistent.png"))
+            viewModel.setEvent(ThemisContract.Event.RequestIcon("icons/nonexistent.png"))
             delay(150L)
-            viewModel.requestIcon("icons/nonexistent.png")
+            viewModel.setEvent(ThemisContract.Event.RequestIcon("icons/nonexistent.png"))
             delay(50L)
             assertEquals(1, requests)
         } finally {

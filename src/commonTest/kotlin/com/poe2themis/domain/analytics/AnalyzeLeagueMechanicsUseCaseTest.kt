@@ -1,5 +1,9 @@
 package com.poe2themis.domain.analytics
 
+import com.poe2themis.data.catalog.BundledCatalogLoader
+
+import com.poe2themis.domain.usecase.*
+
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.catalog.generatedTestCatalogJson
 import com.poe2themis.domain.model.MarketCategory
@@ -9,10 +13,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class LeagueMechanicsAnalyzerTest {
+class AnalyzeLeagueMechanicsUseCaseTest {
 
-    private val analyzer = LeagueMechanicsAnalyzer()
-    private val matcher = ItemNameMatcher.fromJson(generatedTestCatalogJson())
+    private val useCase = AnalyzeLeagueMechanicsUseCase()
+    private val matcher = BundledCatalogLoader.fromJson(generatedTestCatalogJson())
 
     private fun entry(
         a: String,
@@ -54,7 +58,7 @@ class LeagueMechanicsAnalyzerTest {
             entry(essence, chaos, volA = 200, volB = 800, rateAB = 4.0),
         )
 
-        val summaries = analyzer.analyze(markets, matcher)
+        val summaries = useCase(markets, matcher)
         assertTrue(summaries.size >= 2)
         assertEquals(MarketCategory.FRAGMENTS, summaries.first().category)
 

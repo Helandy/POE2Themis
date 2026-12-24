@@ -1,44 +1,41 @@
 package com.poe2themis.presentation.leagueMechanics
 
+import androidx.lifecycle.viewModelScope
+import com.poe2themis.presentation.mvi.BaseViewModel
+import com.poe2themis.presentation.mvi.NoEffect
 import com.poe2themis.presentation.viewmodel.ThemisViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** ViewModel экрана «Лиг механики». */
 internal class LeagueMechanicsViewModel(
     private val root: ThemisViewModel,
-) : AutoCloseable {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private val _state = MutableStateFlow(LeagueMechanicsContract.State())
-    val state: StateFlow<LeagueMechanicsContract.State> = _state.asStateFlow()
+) : BaseViewModel<LeagueMechanicsContract.State, LeagueMechanicsContract.Event, NoEffect>(initialState = LeagueMechanicsContract.State()) {
 
     init {
-        scope.launch {
-            root.uiState.collect { ui ->
-                _state.update { current ->
-                    val next = current.copy(
+        viewModelScope.launch {
+            root.state.collect { ui ->
+                setState {
+                    copy(
                         settings = ui.dashboard.settings,
                         allLeagueMarkets = ui.dashboard.allLeagueMarkets,
                         itemMatcher = ui.dashboard.itemMatcher,
                         catalog = ui.dashboard.catalog,
                         preferRussian = ui.preferRussian,
                     )
-                    if (next == current) current else next
                 }
             }
         }
     }
 
-    override fun close() {
-        scope.cancel()
+    override fun onEvent(event: LeagueMechanicsContract.Event) = Unit
+
+    companion object {
+        /** Фабрика для composable `viewModel()`: экранный VM получает корневой [ThemisViewModel]. */
+        fun factory(root: ThemisViewModel): androidx.lifecycle.ViewModelProvider.Factory =
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: kotlin.reflect.KClass<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T =
+                    LeagueMechanicsViewModel(root) as T
+            }
     }
 }

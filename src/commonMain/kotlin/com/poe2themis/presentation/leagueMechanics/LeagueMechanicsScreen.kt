@@ -67,7 +67,7 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
+import com.poe2themis.domain.usecase.AnalyzeLeagueMechanicsUseCase
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.ArbitrageEdge
@@ -75,7 +75,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -115,14 +115,14 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
     val state by viewModel.state.collectAsState()
     val preferRussian = state.preferRussian
     val strings = LocalThemisStrings.current
-    val analyzer = remember { LeagueMechanicsAnalyzer() }
+    val analyzer = remember { AnalyzeLeagueMechanicsUseCase() }
     var sortMode by remember { mutableStateOf(MechanicSortMode.VOLUME_DIV) }
     var itemSortMode by remember { mutableStateOf(MechanicItemSortMode.PRICE_DIV) }
     var search by remember { mutableStateOf("") }
     val periodUnit = if (state.settings.timeWindow == TimeWindow.HOURS_24) strings.periodUnit24h else strings.periodUnitHourShort
 
     val summaries = remember(state.allLeagueMarkets, state.itemMatcher, sortMode) {
-        val raw = analyzer.analyze(state.allLeagueMarkets, state.itemMatcher)
+        val raw = analyzer(state.allLeagueMarkets, state.itemMatcher)
         when (sortMode) {
             MechanicSortMode.VOLUME_DIV -> raw.sortedByDescending { it.totalVolumeDivine }
             MechanicSortMode.MAX_PRICE -> raw.sortedByDescending { it.maxPriceDivine }

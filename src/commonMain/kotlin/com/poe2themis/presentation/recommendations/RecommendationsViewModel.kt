@@ -1,31 +1,22 @@
 package com.poe2themis.presentation.recommendations
 
+import androidx.lifecycle.viewModelScope
+import com.poe2themis.presentation.mvi.BaseViewModel
+import com.poe2themis.presentation.mvi.NoEffect
+import com.poe2themis.presentation.viewmodel.ThemisContract
 import com.poe2themis.presentation.viewmodel.ThemisViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** ViewModel экрана «Рынок». */
 internal class RecommendationsViewModel(
     private val root: ThemisViewModel,
-) : AutoCloseable {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private val _state = MutableStateFlow(RecommendationsContract.State())
-    val state: StateFlow<RecommendationsContract.State> = _state.asStateFlow()
+) : BaseViewModel<RecommendationsContract.State, RecommendationsContract.Event, NoEffect>(initialState = RecommendationsContract.State()) {
 
     init {
-        scope.launch {
-            root.uiState.collect { ui ->
-                _state.update { current ->
-                    val next = current.copy(
+        viewModelScope.launch {
+            root.state.collect { ui ->
+                setState {
+                    copy(
                         settings = ui.dashboard.settings,
                         recommendations = ui.dashboard.recommendations,
                         pairQuotes = ui.dashboard.pairQuotes,
@@ -38,21 +29,26 @@ internal class RecommendationsViewModel(
                         inspectedStepHistory = ui.dashboard.inspectedStepHistory,
                         preferRussian = ui.preferRussian,
                     )
-                    if (next == current) current else next
                 }
             }
         }
     }
 
-    fun onEvent(event: RecommendationsContract.Event) {
+    override fun onEvent(event: RecommendationsContract.Event) {
         when (event) {
-            is RecommendationsContract.Event.ChangeSettings -> root.updateSettings(event.settings)
-            is RecommendationsContract.Event.InspectStep -> root.inspectStepMarket(event.marketId)
-            RecommendationsContract.Event.DismissStep -> root.dismissInspectedStep()
+            is RecommendationsContract.Event.ChangeSettings -> root.setEvent(ThemisContract.Event.UpdateSettings(event.settings))
+            is RecommendationsContract.Event.InspectStep -> root.setEvent(ThemisContract.Event.InspectStepMarket(event.marketId))
+            RecommendationsContract.Event.DismissStep -> root.setEvent(ThemisContract.Event.DismissInspectedStep)
         }
     }
 
-    override fun close() {
-        scope.cancel()
+    companion object {
+        /** Фабрика для composable `viewModel()`: экранный VM получает корневой [ThemisViewModel]. */
+        fun factory(root: ThemisViewModel): androidx.lifecycle.ViewModelProvider.Factory =
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: kotlin.reflect.KClass<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T =
+                    RecommendationsViewModel(root) as T
+            }
     }
 }

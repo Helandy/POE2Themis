@@ -1,35 +1,14 @@
-package com.poe2themis.domain.analytics
+package com.poe2themis.domain.usecase
 
 import com.poe2themis.domain.model.MarketEntry
 import com.poe2themis.domain.model.PriceAnomaly
-import com.poe2themis.domain.model.SpreadOpportunity
 import kotlin.math.abs
 
-class MarketAnalyzer {
+/** Аномалии курса: отклонение текущего среднего курса от медианы за 48 часов. */
+class FindPriceAnomaliesUseCase {
 
-    fun findHighSpreadPairs(
-        markets: List<MarketEntry>,
-        minSpreadPercent: Double = 5.0,
-        limit: Int = 50,
-    ): List<SpreadOpportunity> {
-        return markets
-            .mapNotNull { entry ->
-                val spread = entry.maxSpreadPercent
-                if (!spread.isFinite() || spread < minSpreadPercent) return@mapNotNull null
-                SpreadOpportunity(
-                    entry = entry,
-                    spreadPercent = spread,
-                    midRateAtoB = entry.midRateAtoB,
-                )
-            }
-            .sortedWith(
-                compareByDescending<SpreadOpportunity> { it.spreadPercent }
-                    .thenByDescending { it.entry.minVolume },
-            )
-            .take(limit)
-    }
-
-    fun findPriceAnomalies(
+    /** Пары с отклонением от медианы ≥ `minDeviationPercent` при ≥ `minSamples` наблюдениях, по убыванию |отклонения|. */
+    operator fun invoke(
         currentMarkets: List<MarketEntry>,
         historicalMidRatesByMarketId: Map<String, List<Double>>,
         minDeviationPercent: Double = 15.0,
@@ -63,7 +42,7 @@ class MarketAnalyzer {
             .sortedByDescending { abs(it.deviationPercent) }
             .take(limit)
     }
-
+    /** Медиана; для чётного числа — среднее двух средних. */
     private fun median(values: List<Double>): Double {
         val sorted = values.sorted()
         val mid = sorted.size / 2

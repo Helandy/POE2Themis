@@ -1,36 +1,21 @@
-package com.poe2themis.domain.analytics
+package com.poe2themis.domain.usecase
 
+import com.poe2themis.domain.analytics.LeagueCurrencyValuation
+import com.poe2themis.domain.analytics.LeagueMechanicSummary
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
 
-data class LeagueCurrencyValuation(
-    val rawId: String,
-    val category: MarketCategory,
-    val priceInDivine: Double?,
-    val priceInChaos: Double?,
-    val directDivine: Boolean,
-    val directChaos: Boolean,
-    val hourlyVolume: Long,
-    val volumeInDivine: Double,
-    val goldFee: Int,
-)
+/** Цены и объёмы валют по категориям механик лиги: цена в Divine/Chaos — прямая пара, иначе косвенная через курс Divine↔Chaos. */
+class AnalyzeLeagueMechanicsUseCase {
 
-data class LeagueMechanicSummary(
-    val category: MarketCategory,
-    val items: List<LeagueCurrencyValuation>,
-    val totalVolumeDivine: Double,
-    val avgPriceDivine: Double,
-    val maxPriceDivine: Double,
-    val avgPriceChaos: Double,
-) {
-    val itemCount: Int get() = items.size
-}
 
-class LeagueMechanicsAnalyzer {
-
-    fun analyze(
+    /**
+     * Категория — из [ItemNameMatcher], иначе эвристика по ID; Divine и Chaos сами не оцениваются.
+     * Категории `ALL` и `CURRENCY` пропускаются.
+     */
+    operator fun invoke(
         markets: List<MarketEntry>,
         matcher: ItemNameMatcher,
     ): List<LeagueMechanicSummary> {
@@ -130,12 +115,13 @@ class LeagueMechanicsAnalyzer {
             )
         }.sortedByDescending { it.totalVolumeDivine }
     }
-
+    /** Категория: сначала из каталога через [matcher], затем эвристика по ID. */
     private fun resolveCategory(rawId: String, matcher: ItemNameMatcher): MarketCategory {
         matcher.match(rawId)?.marketCategory?.let { return it }
         return CurrencyCategories.categoriesOf(rawId).firstOrNull() ?: MarketCategory.CURRENCY
     }
 
+    /** Сохраняет курс только если объём пары больше уже сохранённого. */
     private fun keepHigherVolume(
         target: MutableMap<String, Pair<Double, Long>>,
         key: String,
@@ -148,12 +134,14 @@ class LeagueMechanicsAnalyzer {
         }
     }
 
+    /** True для ID Divine Orb. */
     private fun isDivineId(rawId: String): Boolean {
         val lower = rawId.trim().lowercase()
         val seg = lower.substringAfterLast('/')
         return seg == "currencymodvalues" || seg == "divine"
     }
 
+    /** True для ID Chaos Orb. */
     private fun isChaosId(rawId: String): Boolean {
         val lower = rawId.trim().lowercase()
         val seg = lower.substringAfterLast('/')

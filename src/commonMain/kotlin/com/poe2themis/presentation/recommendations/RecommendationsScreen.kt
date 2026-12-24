@@ -67,7 +67,6 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.ArbitrageEdge
@@ -75,7 +74,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -156,11 +155,11 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
     val visibleQuotes = remember(quotesByCategory, quoteSortMode) {
         when (quoteSortMode) {
             QuoteSortMode.BY_PROFIT -> quotesByCategory.sortedWith(
-                compareByDescending<PairQuoteView> { it.profitPercent }
+                compareByDescending<PairQuote> { it.profitPercent }
                     .thenByDescending { minOf(it.itemVolume, it.quoteVolume) },
             )
             QuoteSortMode.BY_VOLUME -> quotesByCategory.sortedWith(
-                compareByDescending<PairQuoteView> { minOf(it.itemVolume, it.quoteVolume) }
+                compareByDescending<PairQuote> { minOf(it.itemVolume, it.quoteVolume) }
                     .thenByDescending { it.profitPercent },
             )
         }
@@ -372,7 +371,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                 selected = state.settings.timeWindow == window,
                                 onClick = {
                                     if (state.settings.timeWindow != window) {
-                                        viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(timeWindow = window)))
+                                        viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(timeWindow = window)))
                                     }
                                 },
                             )
@@ -416,7 +415,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                     selected = state.settings.rateMode == mode,
                                     onClick = {
                                         if (state.settings.rateMode != mode) {
-                                            viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(rateMode = mode)))
+                                            viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(rateMode = mode)))
                                         }
                                     },
                                 )
@@ -430,7 +429,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                     selected = state.settings.minProfitPercent == presetValue,
                                     onClick = {
                                         if (state.settings.minProfitPercent != presetValue) {
-                                            viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(minProfitPercent = presetValue)))
+                                            viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(minProfitPercent = presetValue)))
                                         }
                                     },
                                 )
@@ -480,7 +479,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                     modifier = Modifier.testTag("market_volume_$presetValue"),
                                     onClick = {
                                         if (state.settings.minPairVolume != presetValue) {
-                                            viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(minPairVolume = presetValue)))
+                                            viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(minPairVolume = presetValue)))
                                         }
                                     },
                                 )
@@ -510,7 +509,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                     modifier = Modifier.testTag("market_gold_$presetValue"),
                                     onClick = {
                                         if (state.settings.maxGoldFee != presetValue) {
-                                            viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(maxGoldFee = presetValue)))
+                                            viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(maxGoldFee = presetValue)))
                                         }
                                     },
                                 )
@@ -574,7 +573,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                     .border(1.dp, ThemisColors.Border, RoundedCornerShape(6.dp))
                                     .clickable {
                                         val next = excludedList.filterNot { it.equals(rawId, ignoreCase = true) }
-                                        viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = next.joinToString(", "))))
+                                        viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = next.joinToString(", "))))
                                     }
                                     .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -608,7 +607,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
-                                    viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = "")))
+                                    viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = "")))
                                 }
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
@@ -628,10 +627,10 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                         val next = excludedSet.toMutableSet()
                         val existing = next.firstOrNull { it.equals(rawId, ignoreCase = true) }
                         if (existing != null) next.remove(existing) else next.add(rawId)
-                        viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = next.sorted().joinToString(", "))))
+                        viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = next.sorted().joinToString(", "))))
                     },
                     onClearAll = {
-                        viewModel.onEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = "")))
+                        viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(excludedCurrenciesRaw = "")))
                     },
                     onDismiss = { showExcludeDialog = false },
                 )
@@ -689,7 +688,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                 preferRussian = preferRussian,
                                 onStepClick = { step ->
                                     inspectedStep = step
-                                    viewModel.onEvent(RecommendationsContract.Event.InspectStep(step.marketId))
+                                    viewModel.setEvent(RecommendationsContract.Event.InspectStep(step.marketId))
                                 },
                             )
                         }
@@ -741,7 +740,7 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                     preferRussian = preferRussian,
                     onDismiss = {
                         inspectedStep = null
-                        viewModel.onEvent(RecommendationsContract.Event.DismissStep)
+                        viewModel.setEvent(RecommendationsContract.Event.DismissStep)
                     },
                 )
             }

@@ -39,7 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.viewmodel.compose.viewModel as lifecycleViewModel
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
@@ -76,7 +75,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -91,6 +90,7 @@ import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
 import com.poe2themis.presentation.util.Formatters
+import com.poe2themis.presentation.viewmodel.ThemisContract
 import com.poe2themis.presentation.viewmodel.ThemisScreen
 import com.poe2themis.presentation.viewmodel.ThemisViewModel
 import com.poe2themis.scheduler.DashboardState
@@ -120,14 +120,14 @@ internal val LocalIconAccessor = staticCompositionLocalOf<IconAccessor?> { null 
 
 @Composable
 fun Poe2ThemisApp(viewModel: ThemisViewModel) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.state.collectAsState()
     val state = uiState.dashboard
     val currentScreen = uiState.currentScreen
     val preferRussian = uiState.preferRussian
     val iconAccessor = remember(viewModel) {
         IconAccessor(
             icons = viewModel.icons,
-            request = viewModel::requestIcon,
+            request = { viewModel.setEvent(ThemisContract.Event.RequestIcon(it)) },
         )
     }
 
@@ -165,7 +165,7 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                     ThemisScreen.entries.forEach { screen ->
                         NavigationRailItem(
                             selected = currentScreen == screen,
-                            onClick = { viewModel.selectScreen(screen) },
+                            onClick = { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) },
                             modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
                             icon = {
                                 Text(
@@ -195,25 +195,21 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
                         state = state,
                         nowEpochSecondsFlow = viewModel.nowEpochSeconds,
                         preferRussian = preferRussian,
-                        onToggleLanguage = viewModel::toggleLanguage,
-                        onOpenRecommendations = { viewModel.selectScreen(ThemisScreen.RECOMMENDATIONS) },
+                        onToggleLanguage = { viewModel.setEvent(ThemisContract.Event.ToggleLanguage) },
+                        onOpenRecommendations = { viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.RECOMMENDATIONS)) },
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    val recommendationsViewModel = remember(viewModel) { RecommendationsViewModel(viewModel) }
-                    val leagueMechanicsViewModel = remember(viewModel) { LeagueMechanicsViewModel(viewModel) }
-                    val analyticsViewModel = remember(viewModel) { AnalyticsViewModel(viewModel) }
-                    val historyViewModel = remember(viewModel) { HistoryViewModel(viewModel) }
-                    val settingsViewModel = remember(viewModel) { SettingsViewModel(viewModel) }
-                    DisposableEffect(viewModel) {
-                        onDispose {
-                            recommendationsViewModel.close()
-                            leagueMechanicsViewModel.close()
-                            analyticsViewModel.close()
-                            historyViewModel.close()
-                            settingsViewModel.close()
-                        }
-                    }
+                    val recommendationsViewModel: RecommendationsViewModel =
+                        lifecycleViewModel(factory = RecommendationsViewModel.factory(viewModel))
+                    val leagueMechanicsViewModel: LeagueMechanicsViewModel =
+                        lifecycleViewModel(factory = LeagueMechanicsViewModel.factory(viewModel))
+                    val analyticsViewModel: AnalyticsViewModel =
+                        lifecycleViewModel(factory = AnalyticsViewModel.factory(viewModel))
+                    val historyViewModel: HistoryViewModel =
+                        lifecycleViewModel(factory = HistoryViewModel.factory(viewModel))
+                    val settingsViewModel: SettingsViewModel =
+                        lifecycleViewModel(factory = SettingsViewModel.factory(viewModel))
                     when (currentScreen) {
                         ThemisScreen.RECOMMENDATIONS -> RecommendationsScreen(recommendationsViewModel)
                         ThemisScreen.LEAGUE_MECHANICS -> LeagueMechanicsScreen(leagueMechanicsViewModel)

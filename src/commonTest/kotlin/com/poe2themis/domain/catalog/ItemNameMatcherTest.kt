@@ -1,5 +1,8 @@
 package com.poe2themis.domain.catalog
 
+import com.poe2themis.data.catalog.BundledCatalogLoader
+
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -7,7 +10,7 @@ import kotlin.test.assertTrue
 
 class ItemNameMatcherTest {
 
-    private val matcher = ItemNameMatcher.fromJson(generatedTestCatalogJson())
+    private val matcher = BundledCatalogLoader.fromJson(generatedTestCatalogJson())
 
     @Test
     fun `loads bundled EN and RU catalog with local icons`() {

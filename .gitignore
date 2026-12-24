@@ -1,7 +1,8 @@
 .gradle/
 .kotlin/
 build/
-.idea/
+.idea/*
+!.idea/icon.png
 *.iml
 *.log
 .DS_Store

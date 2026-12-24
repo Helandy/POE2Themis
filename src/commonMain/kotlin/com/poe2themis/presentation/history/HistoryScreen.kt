@@ -67,7 +67,6 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
-import com.poe2themis.domain.analytics.LeagueMechanicsAnalyzer
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
 import com.poe2themis.domain.model.ArbitrageEdge
@@ -75,7 +74,7 @@ import com.poe2themis.domain.model.CurrencyCategories
 import com.poe2themis.domain.model.CurrencyNames
 import com.poe2themis.domain.model.MarketCategory
 import com.poe2themis.domain.model.MarketEntry
-import com.poe2themis.domain.model.PairQuoteView
+import com.poe2themis.domain.model.PairQuote
 import com.poe2themis.domain.model.PriceAnomaly
 import com.poe2themis.domain.model.RateMode
 import com.poe2themis.domain.model.SpreadOpportunity
@@ -146,7 +145,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (selected) ThemisColors.SurfaceVariant else Color.Transparent)
-                            .clickable { viewModel.onEvent(HistoryContract.Event.SelectMarket(entry.marketId)) }
+                            .clickable { viewModel.setEvent(HistoryContract.Event.SelectMarket(entry.marketId)) }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     ) {
                         Text(
