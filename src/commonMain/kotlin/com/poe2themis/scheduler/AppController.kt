@@ -89,6 +89,7 @@ class AppController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var schedulerJob: Job? = null
     private var syncJob: Job? = null
+    private var settingsRecomputeJob: Job? = null
     private var catalogRefreshJob: Job? = null
     // Сериализует догрузку часов окна: параллельные вызовы (синк и смена
     // настроек) не должны тянуть одни и те же часы дважды.
@@ -234,11 +235,16 @@ class AppController(
                     // Фильтр по золоту применяется только на экране отображения; пересчёт графа не требуется.
                 }
                 else -> {
-                    recomputeFromMarkets(
-                        leagueMarkets = _state.value.allLeagueMarkets,
-                        timestamp = _state.value.lastUpdatedTimestamp,
-                        loadedHoursInWindow = _state.value.loadedHoursInWindow,
-                    )
+                    // Быстрые переключения фильтров: отменяем ещё не отработавший
+                    // пересчёт - он посчитал бы уже устаревшие настройки.
+                    settingsRecomputeJob?.cancel()
+                    settingsRecomputeJob = scope.launch {
+                        recomputeFromMarkets(
+                            leagueMarkets = _state.value.allLeagueMarkets,
+                            timestamp = _state.value.lastUpdatedTimestamp,
+                            loadedHoursInWindow = _state.value.loadedHoursInWindow,
+                        )
+                    }
                 }
             }
         }
@@ -443,8 +449,11 @@ class AppController(
             TimeWindow.HOURS_24 -> {
                 val fromTs = latestTs - (window.hours - 1) * ExchangeApiClient.SECONDS_PER_HOUR
                 val existing = store.loadExistingTimestamps(league, fromTs, latestTs)
-                val rangeEntries = store.loadMarketsInRange(league, fromTs, latestTs)
-                val aggregated = aggregateMarkets(rangeEntries)
+                // Агрегация ~100k записей дорогая; при переключении 1ч <-> 24ч
+                // (и обратно) повторять её не нужно, пока окно не сдвинулось.
+                val aggregated = computationCache.aggregatedMarkets(Triple(league, fromTs, latestTs)) {
+                    aggregateMarkets(store.loadMarketsInRange(league, fromTs, latestTs))
+                }
                 recomputeFromMarkets(aggregated, latestTs, loadedHoursInWindow = existing.size)
             }
         }
@@ -458,11 +467,14 @@ class AppController(
         val settings = _state.value.settings
         val currentMatcher = _state.value.itemMatcher
         val currentCatalog = _state.value.catalog
+        // Валидность курсов проверяем по MID: она эквивалентна для всех режимов
+        // (границы low <= mid <= high), поэтому rateMode не входит в ключ кэша
+        // и переключение режима - просто выбор из уже посчитанных циклов.
         val filtered = filterMarkets(
             entries = leagueMarkets,
             minPairVolume = settings.minPairVolume,
             excludedCurrencies = settings.excludedCurrencies,
-            rateMode = settings.rateMode,
+            rateMode = RateMode.MID,
             categoryResolver = { rawId ->
                 buildSet {
                     currentCatalog.find(rawId)?.marketCategory?.let(this::add)
@@ -472,55 +484,69 @@ class AppController(
             },
         )
 
-        val cyclesCacheKey = CyclesCacheKey(
+        val baseKey = BaseComputationKey(
             league = settings.league,
             timestamp = timestamp,
             timeWindow = settings.timeWindow,
-            minPairVolume = settings.minPairVolume,
-            minProfitPercent = settings.minProfitPercent,
-            maxCycleLength = settings.maxCycleLength,
             excludedCurrenciesRaw = settings.excludedCurrenciesRaw,
             marketCount = leagueMarkets.size,
             catalogSize = currentCatalog.size,
             matcherSize = currentMatcher.items.size,
         )
-        val cyclesByMode = computationCache.cycles(cyclesCacheKey) {
-            RateMode.entries.associateWith { mode ->
-                findArbitrageCycles(
-                    markets = filtered,
-                    rateMode = mode,
-                    minProfitPercent = settings.minProfitPercent,
-                    maxCycleLength = settings.maxCycleLength,
-                )
+        // Базовый пересчёт без порогов: циклы с minProfit=0 (finder всё равно
+        // требует multiplier > 1), спреды и аномалии без отсечения. Пороги
+        // применяются ниже как дешёвый пост-фильтр поверх кэша.
+        val base = computationCache.baseComputation(baseKey, settings.minPairVolume) {
+            val historyMap = if (timestamp != null) {
+                val historyKey = Triple(settings.league, timestamp, loadedGlobalHours.size)
+                computationCache.historicalMidRates(historyKey) {
+                    store.loadHistoricalMidRatesByMarket(
+                        league = settings.league,
+                        beforeTimestamp = timestamp,
+                        lookbackHours = 48,
+                    )
+                }
+            } else {
+                emptyMap()
             }
-        }
-        val cycles = cyclesByMode[settings.rateMode].orEmpty()
-        val modeCounts = cyclesByMode.mapValues { it.value.size }
-
-        val pairQuotes = buildPairQuotes(markets = filtered)
-
-        val spreads = findHighSpreadPairs(
-            markets = filtered,
-            minSpreadPercent = settings.minSpreadPercent,
-        )
-
-        val anomalies = if (timestamp != null) {
-            val historyKey = Triple(settings.league, timestamp, loadedGlobalHours.size)
-            val historyMap = computationCache.historicalMidRates(historyKey) {
-                store.loadHistoricalMidRatesByMarket(
-                    league = settings.league,
-                    beforeTimestamp = timestamp,
-                    lookbackHours = 48,
-                )
-            }
-            findPriceAnomalies(
-                currentMarkets = filtered,
-                historicalMidRatesByMarketId = historyMap,
-                minDeviationPercent = settings.minAnomalyDeviationPercent,
+            BaseComputation(
+                cyclesByMode = RateMode.entries.associateWith { mode ->
+                    findArbitrageCycles(
+                        markets = filtered,
+                        rateMode = mode,
+                        minProfitPercent = 0.0,
+                        maxCycleLength = settings.maxCycleLength,
+                    )
+                },
+                pairQuotes = buildPairQuotes(markets = filtered),
+                spreads = findHighSpreadPairs(markets = filtered, minSpreadPercent = 0.0, limit = Int.MAX_VALUE),
+                anomalies = if (historyMap.isNotEmpty()) {
+                    findPriceAnomalies(
+                        currentMarkets = filtered,
+                        historicalMidRatesByMarketId = historyMap,
+                        minDeviationPercent = 0.0,
+                        limit = Int.MAX_VALUE,
+                    )
+                } else {
+                    emptyList()
+                },
             )
-        } else {
-            emptyList()
         }
+
+        // Пост-фильтры порогов: O(число циклов/пар), а не O(пересчёт графа).
+        // Сортировки юзкейсов сохраняются - фильтруем уже отсортированные списки.
+        val cycles = base.cyclesByMode[settings.rateMode].orEmpty()
+            .filter { it.profitPercent >= settings.minProfitPercent }
+        val modeCounts = base.cyclesByMode.mapValues { (_, list) ->
+            list.count { it.profitPercent >= settings.minProfitPercent }
+        }
+        val pairQuotes = base.pairQuotes
+        val spreads = base.spreads
+            .filter { it.spreadPercent >= settings.minSpreadPercent }
+            .take(SPREAD_LIMIT)
+        val anomalies = base.anomalies
+            .filter { kotlin.math.abs(it.deviationPercent) >= settings.minAnomalyDeviationPercent }
+            .take(ANOMALY_LIMIT)
 
         val selectedId = _state.value.selectedHistoryMarketId
             ?.takeIf { id -> leagueMarkets.any { it.marketId == id } }
@@ -580,6 +606,8 @@ class AppController(
 
     companion object {
         private const val LAST_SYNCED_KEY = "last_synced_hour_timestamp"
+        private const val SPREAD_LIMIT = 50
+        private const val ANOMALY_LIMIT = 50
         private const val MAX_CONCURRENT_HOUR_FETCHES = 6
     }
 }
