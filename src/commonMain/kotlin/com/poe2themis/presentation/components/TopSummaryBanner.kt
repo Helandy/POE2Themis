@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -96,6 +97,7 @@ import com.poe2themis.presentation.recommendations.RecommendationsScreen
 import com.poe2themis.presentation.recommendations.RecommendationsViewModel
 import com.poe2themis.presentation.settings.SettingsScreen
 import com.poe2themis.presentation.settings.SettingsViewModel
+import com.poe2themis.presentation.theme.ThemisBreakpoints
 import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
@@ -206,17 +208,52 @@ internal fun TopSummaryBanner(
 
         Spacer(Modifier.height(6.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SummaryMetricCard(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth < ThemisBreakpoints.CompactBanner) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SummaryMetricCard(
+                title = strings.summaryBest,
+                value = bestCycle?.let { Formatters.formatPercent(it.profitPercent, withSign = true) } ?: "—",
+                subtitle = bestCycle?.let { formatCycleChain(it, state.itemMatcher, state.catalog, preferRussian) } ?: strings.summaryNoCycles,
+                accent = if (bestCycle != null) ThemisColors.Profit else ThemisColors.TextSecondary,
+                modifier = Modifier
+                    .clickable(enabled = bestCycle != null, onClick = onOpenRecommendations),
+            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SummaryMetricCard(
+                title = strings.summaryCycles,
+                value = state.recommendations.size.toString(),
+                accent = if (state.recommendations.isNotEmpty()) ThemisColors.Profit else ThemisColors.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+                        SummaryMetricCard(
+                title = strings.summarySpread,
+                value = state.spreadOpportunities.size.toString(),
+                subtitle = "≥ ${Formatters.formatPercent(state.settings.minSpreadPercent)}",
+                accent = ThemisColors.Warning,
+                modifier = Modifier.weight(1f),
+            )
+                        SummaryMetricCard(
+                title = strings.summaryAnomalies,
+                value = state.priceAnomalies.size.toString(),
+                subtitle = "≥ ${Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)}",
+                accent = ThemisColors.Gold,
+                modifier = Modifier.weight(1f),
+            )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SummaryMetricCard(
                 title = strings.summaryCycles,
                 value = state.recommendations.size.toString(),
                 accent = if (state.recommendations.isNotEmpty()) ThemisColors.Profit else ThemisColors.TextSecondary,
                 modifier = Modifier.weight(0.75f),
             )
-            SummaryMetricCard(
+                    SummaryMetricCard(
                 title = strings.summaryBest,
                 value = bestCycle?.let { Formatters.formatPercent(it.profitPercent, withSign = true) } ?: "—",
                 subtitle = bestCycle?.let { formatCycleChain(it, state.itemMatcher, state.catalog, preferRussian) } ?: strings.summaryNoCycles,
@@ -225,20 +262,22 @@ internal fun TopSummaryBanner(
                     .weight(2.35f)
                     .clickable(enabled = bestCycle != null, onClick = onOpenRecommendations),
             )
-            SummaryMetricCard(
+                    SummaryMetricCard(
                 title = strings.summarySpread,
                 value = state.spreadOpportunities.size.toString(),
                 subtitle = "≥ ${Formatters.formatPercent(state.settings.minSpreadPercent)}",
                 accent = ThemisColors.Warning,
                 modifier = Modifier.weight(0.9f),
             )
-            SummaryMetricCard(
+                    SummaryMetricCard(
                 title = strings.summaryAnomalies,
                 value = state.priceAnomalies.size.toString(),
                 subtitle = "≥ ${Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)}",
                 accent = ThemisColors.Gold,
                 modifier = Modifier.weight(0.95f),
             )
+                }
+            }
         }
     }
 }

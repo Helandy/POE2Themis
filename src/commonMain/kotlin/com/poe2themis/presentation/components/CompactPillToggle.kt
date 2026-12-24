@@ -86,7 +86,12 @@ import com.poe2themis.presentation.LocalIconAccessor
 import com.poe2themis.presentation.i18n.EnStrings
 import com.poe2themis.presentation.i18n.LocalThemisStrings
 import com.poe2themis.presentation.i18n.RuStrings
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import com.poe2themis.presentation.theme.ThemisColors
+import com.poe2themis.presentation.theme.ThemisShapes
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
 import com.poe2themis.presentation.util.Formatters
@@ -102,25 +107,52 @@ internal fun CompactPillToggle(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    leadingContent: @Composable (() -> Unit)? = null,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val background = when {
+        selected && hovered -> ThemisColors.GoldHover
+        selected -> ThemisColors.Gold.copy(alpha = 0.18f)
+        hovered -> ThemisColors.Hover
+        else -> ThemisColors.SurfaceVariant
+    }
+    val borderColor = when {
+        selected && hovered -> ThemisColors.GoldBorderHover
+        selected -> ThemisColors.GoldMuted
+        hovered -> ThemisColors.TextSecondary
+        else -> ThemisColors.Border
+    }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
-            .border(
-                width = 1.dp,
-                color = if (selected) ThemisColors.GoldMuted else ThemisColors.Border,
-                shape = RoundedCornerShape(6.dp),
-            )
-            .clickable(onClick = onClick)
+            .clip(ThemisShapes.Chip)
+            .background(background)
+            .border(1.dp, borderColor, ThemisShapes.Chip)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) ThemisColors.Gold else ThemisColors.TextPrimary,
-            maxLines = 1,
-        )
+        if (leadingContent == null) {
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) ThemisColors.Gold else ThemisColors.TextPrimary,
+                maxLines = 1,
+            )
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                leadingContent()
+                Text(
+                    text = text,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) ThemisColors.Gold else ThemisColors.TextPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

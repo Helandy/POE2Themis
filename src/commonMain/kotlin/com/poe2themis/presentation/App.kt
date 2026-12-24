@@ -5,7 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -86,6 +89,7 @@ import com.poe2themis.platform.currentEpochSeconds
 import com.poe2themis.presentation.i18n.EnStrings
 import com.poe2themis.presentation.i18n.LocalThemisStrings
 import com.poe2themis.presentation.i18n.RuStrings
+import com.poe2themis.presentation.theme.ThemisBreakpoints
 import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
@@ -137,85 +141,125 @@ fun Poe2ThemisApp(viewModel: ThemisViewModel) {
         LocalThemisStrings provides strings,
     ) {
     ThemisTheme {
+        @Composable
+        fun Content(modifier: Modifier = Modifier) {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                TopSummaryBanner(
+                    state = state,
+                    nowEpochSecondsFlow = viewModel.nowEpochSeconds,
+                    preferRussian = preferRussian,
+                    onToggleLanguage = { viewModel.setEvent(ThemisContract.Event.ToggleLanguage) },
+                    onOpenRecommendations = { viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.RECOMMENDATIONS)) },
+                )
+                Spacer(Modifier.height(10.dp))
+
+                val recommendationsViewModel: RecommendationsViewModel =
+                    lifecycleViewModel(factory = RecommendationsViewModel.factory(viewModel))
+                val leagueMechanicsViewModel: LeagueMechanicsViewModel =
+                    lifecycleViewModel(factory = LeagueMechanicsViewModel.factory(viewModel))
+                val analyticsViewModel: AnalyticsViewModel =
+                    lifecycleViewModel(factory = AnalyticsViewModel.factory(viewModel))
+                val historyViewModel: HistoryViewModel =
+                    lifecycleViewModel(factory = HistoryViewModel.factory(viewModel))
+                val settingsViewModel: SettingsViewModel =
+                    lifecycleViewModel(factory = SettingsViewModel.factory(viewModel))
+                when (currentScreen) {
+                    ThemisScreen.RECOMMENDATIONS -> RecommendationsScreen(recommendationsViewModel)
+                    ThemisScreen.LEAGUE_MECHANICS -> LeagueMechanicsScreen(leagueMechanicsViewModel)
+                    ThemisScreen.ANALYTICS -> AnalyticsScreen(analyticsViewModel)
+                    ThemisScreen.HISTORY -> HistoryScreen(historyViewModel)
+                    ThemisScreen.SETTINGS -> SettingsScreen(settingsViewModel)
+                }
+            }
+
+        }
+
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = ThemisColors.Background,
         ) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = ThemisColors.Surface,
-                    modifier = Modifier.fillMaxHeight().width(104.dp),
-                ) {
-                    Spacer(Modifier.height(10.dp))
-                    AppLogo(sizeDp = 56)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "THEMIS",
-                        color = ThemisColors.Gold,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        letterSpacing = 1.5.sp,
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                if (maxWidth >= ThemisBreakpoints.CompactNav) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+            NavigationRail(
+                containerColor = ThemisColors.Surface,
+                modifier = Modifier.fillMaxHeight().width(104.dp),
+            ) {
+                Spacer(Modifier.height(10.dp))
+                AppLogo(sizeDp = 56)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "THEMIS",
+                    color = ThemisColors.Gold,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    letterSpacing = 1.5.sp,
+                )
+                Text(
+                    text = "PoE 2",
+                    color = ThemisColors.TextSecondary,
+                    fontSize = 11.sp,
+                )
+                Spacer(Modifier.height(16.dp))
+                ThemisScreen.entries.forEach { screen ->
+                    NavigationRailItem(
+                        selected = currentScreen == screen,
+                        onClick = { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) },
+                        modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
+                            colors = NavigationRailItemColors(
+                                selectedIconColor = ThemisColors.Gold,
+                                selectedTextColor = ThemisColors.Gold,
+                                selectedIndicatorColor = ThemisColors.Gold.copy(alpha = 0.18f),
+                                unselectedIconColor = ThemisColors.TextSecondary,
+                                unselectedTextColor = ThemisColors.TextSecondary,
+                                disabledIconColor = ThemisColors.TextSecondary,
+                                disabledTextColor = ThemisColors.TextSecondary,
+                            ),
+                        icon = {
+                            Text(
+                                text = screen.badge,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = strings.screenTitle(screen),
+                                fontSize = 10.sp,
+                                maxLines = 2,
+                            )
+                        },
                     )
-                    Text(
-                        text = "PoE 2",
-                        color = ThemisColors.TextSecondary,
-                        fontSize = 11.sp,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    ThemisScreen.entries.forEach { screen ->
-                        NavigationRailItem(
-                            selected = currentScreen == screen,
-                            onClick = { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) },
-                            modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
-                            icon = {
-                                Text(
-                                    text = screen.badge,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = strings.screenTitle(screen),
-                                    fontSize = 10.sp,
-                                    maxLines = 2,
-                                )
-                            },
-                        )
-                    }
                 }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    TopSummaryBanner(
-                        state = state,
-                        nowEpochSecondsFlow = viewModel.nowEpochSeconds,
-                        preferRussian = preferRussian,
-                        onToggleLanguage = { viewModel.setEvent(ThemisContract.Event.ToggleLanguage) },
-                        onOpenRecommendations = { viewModel.setEvent(ThemisContract.Event.SelectScreen(ThemisScreen.RECOMMENDATIONS)) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-
-                    val recommendationsViewModel: RecommendationsViewModel =
-                        lifecycleViewModel(factory = RecommendationsViewModel.factory(viewModel))
-                    val leagueMechanicsViewModel: LeagueMechanicsViewModel =
-                        lifecycleViewModel(factory = LeagueMechanicsViewModel.factory(viewModel))
-                    val analyticsViewModel: AnalyticsViewModel =
-                        lifecycleViewModel(factory = AnalyticsViewModel.factory(viewModel))
-                    val historyViewModel: HistoryViewModel =
-                        lifecycleViewModel(factory = HistoryViewModel.factory(viewModel))
-                    val settingsViewModel: SettingsViewModel =
-                        lifecycleViewModel(factory = SettingsViewModel.factory(viewModel))
-                    when (currentScreen) {
-                        ThemisScreen.RECOMMENDATIONS -> RecommendationsScreen(recommendationsViewModel)
-                        ThemisScreen.LEAGUE_MECHANICS -> LeagueMechanicsScreen(leagueMechanicsViewModel)
-                        ThemisScreen.ANALYTICS -> AnalyticsScreen(analyticsViewModel)
-                        ThemisScreen.HISTORY -> HistoryScreen(historyViewModel)
-                        ThemisScreen.SETTINGS -> SettingsScreen(settingsViewModel)
+            }
+                        Content(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().background(ThemisColors.Surface).padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AppLogo(sizeDp = 30)
+                            Text(text = "THEMIS", color = ThemisColors.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.5.sp)
+                            Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ThemisScreen.entries.forEach { screen ->
+                                    CompactPillToggle(
+                                        text = "${screen.badge} · ${strings.screenTitle(screen)}",
+                                        selected = currentScreen == screen,
+                                        modifier = Modifier.testTag("nav_${screen.name.lowercase()}"),
+                                        onClick = { viewModel.setEvent(ThemisContract.Event.SelectScreen(screen)) },
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = ThemisColors.Border)
+                        Content(Modifier.weight(1f))
                     }
                 }
             }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,13 +198,15 @@ internal fun CycleCard(
                 val (highFrom, highTo) = Formatters.formatRatioPair(step.highestRate)
                 val stepGoldFee = resolveItemGoldFee(step.from, matcher)
 
+                val stepInteraction = remember(step) { MutableInteractionSource() }
+                val stepHovered by stepInteraction.collectIsHoveredAsState()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ThemisColors.Background)
-                        .border(1.dp, ThemisColors.Border.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                        .clickable { onStepClick(step) }
+                        .background(if (stepHovered) ThemisColors.Hover else ThemisColors.Background)
+                        .border(1.dp, if (stepHovered) ThemisColors.GoldMuted else ThemisColors.Border.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                        .clickable(interactionSource = stepInteraction, indication = null) { onStepClick(step) }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

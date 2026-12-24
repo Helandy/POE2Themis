@@ -5,7 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -87,6 +89,7 @@ import com.poe2themis.presentation.i18n.EnStrings
 import com.poe2themis.presentation.i18n.LocalThemisStrings
 import com.poe2themis.presentation.i18n.RuStrings
 import com.poe2themis.presentation.recommendations.components.*
+import com.poe2themis.presentation.theme.ThemisBreakpoints
 import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 import com.poe2themis.presentation.theme.ThemisTheme
@@ -215,9 +218,11 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
         10.0 to "≥ 10%",
     )
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val compactCategories = maxWidth < ThemisBreakpoints.CompactCategories
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // Left category sidebar inspired by PoE 2 Currency Exchange
-        Column(
+        if (!compactCategories) Column(
             modifier = Modifier
                 .width(196.dp)
                 .fillMaxHeight()
@@ -284,6 +289,34 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
         }
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            if (compactCategories) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MarketCategory.entries.forEach { category ->
+                        val count = categoryCounts[category] ?: 0
+                        val isSelected = selectedCategory == category
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isSelected) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
+                                .border(1.dp, if (isSelected) ThemisColors.GoldMuted else ThemisColors.Border, RoundedCornerShape(6.dp))
+                                .testTag("market_category_${category.name.lowercase()}")
+                                .clickable { selectedCategory = category }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CategoryBadgeIcon(category = category, sizeDp = 16)
+                                Text(text = strings.categoryLabel(category), fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) ThemisColors.Gold else ThemisColors.TextPrimary, maxLines = 1)
+                                Text(text = count.toString(), fontSize = 11.sp, fontFamily = ThemisMonospaceFont, color = ThemisColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             val activeModeHint = strings.rateModeHint(state.settings.rateMode)
             val excludedSet = remember(state.settings.excludedCurrenciesRaw) {
                 state.settings.excludedCurrencies
@@ -385,6 +418,17 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                 text = label,
                                 selected = quoteCurrencyFilter == filter,
                                 onClick = { quoteCurrencyFilter = filter },
+                                leadingContent = filter.iconRawId?.let { iconRawId ->
+                                    {
+                                        CoilItemIcon(
+                                            rawId = iconRawId,
+                                            matcher = state.itemMatcher,
+                                            catalog = state.catalog,
+                                            preferRussian = preferRussian,
+                                            sizeDp = 16,
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
@@ -745,5 +789,6 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                 )
             }
         }
+    }
     }
 }
