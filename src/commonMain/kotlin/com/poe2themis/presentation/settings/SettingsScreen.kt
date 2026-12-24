@@ -249,7 +249,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel) {
                     val updated = settings.copy(
                         league = league.trim().ifBlank { "Conquerors of Wraeclast" },
                         minPairVolume = minVolume.trim().toLongOrNull()?.coerceAtLeast(0L) ?: settings.minPairVolume,
-                        minProfitPercent = minProfit.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: settings.minProfitPercent,
+                        minProfitPercent = minProfit.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: settings.minProfitPercent,
                         maxCycleLength = maxCycleLen.trim().toIntOrNull()?.coerceIn(2, 6) ?: settings.maxCycleLength,
                         minSpreadPercent = minSpread.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: settings.minSpreadPercent,
                         minAnomalyDeviationPercent = minAnomaly.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: settings.minAnomalyDeviationPercent,

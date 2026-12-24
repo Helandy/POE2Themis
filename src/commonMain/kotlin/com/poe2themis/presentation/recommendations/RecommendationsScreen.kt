@@ -211,12 +211,6 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
         2500L to "≤ 2 500",
         5000L to "≤ 5 000",
     )
-    val profitPresets = listOf(
-        0.0 to strings.filterAny,
-        3.0 to "≥ 3%",
-        5.0 to "≥ 5%",
-        10.0 to "≥ 10%",
-    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val compactCategories = maxWidth < ThemisBreakpoints.CompactCategories
@@ -465,25 +459,28 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                             }
                         }
 
-                        CompactFilterGroup(label = strings.filterProfit) {
-                            profitPresets.forEach { (presetValue, label) ->
-                                CompactPillToggle(
-                                    text = label,
-                                    selected = state.settings.minProfitPercent == presetValue,
-                                    onClick = {
-                                        if (state.settings.minProfitPercent != presetValue) {
-                                            viewModel.setEvent(RecommendationsContract.Event.ChangeSettings(state.settings.copy(minProfitPercent = presetValue)))
-                                        }
-                                    },
-                                )
-                            }
-                            if (profitPresets.none { it.first == state.settings.minProfitPercent }) {
-                                CompactPillToggle(
-                                    text = "≥ ${Formatters.formatPercent(state.settings.minProfitPercent)}",
-                                    selected = true,
-                                    onClick = {},
-                                )
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = strings.filterProfit,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ThemisColors.TextSecondary,
+                            )
+                            ProfitSlider(
+                                value = state.settings.minProfitPercent,
+                                onCommit = { newValue ->
+                                    if (newValue != state.settings.minProfitPercent) {
+                                        viewModel.setEvent(
+                                            RecommendationsContract.Event.ChangeSettings(
+                                                state.settings.copy(minProfitPercent = newValue),
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
                         }
                     } else {
                         CompactFilterGroup(label = strings.filterSort) {
