@@ -123,6 +123,49 @@ internal fun AnalyticsScreen(viewModel: AnalyticsViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
+        // Порог активного раздела: пост-фильтр поверх кэша, пересчёт графа не нужен.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = if (showSpreads) strings.analyticsMinSpread else strings.analyticsMinAnomaly,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ThemisColors.TextSecondary,
+            )
+            if (showSpreads) {
+                PercentThresholdSlider(
+                    value = state.settings.minSpreadPercent,
+                    testTag = "analytics_spread_slider",
+                    onCommit = { newValue ->
+                        if (newValue != state.settings.minSpreadPercent) {
+                            viewModel.setEvent(
+                                AnalyticsContract.Event.ChangeSettings(
+                                    state.settings.copy(minSpreadPercent = newValue),
+                                ),
+                            )
+                        }
+                    },
+                )
+            } else {
+                PercentThresholdSlider(
+                    value = state.settings.minAnomalyDeviationPercent,
+                    testTag = "analytics_anomaly_slider",
+                    onCommit = { newValue ->
+                        if (newValue != state.settings.minAnomalyDeviationPercent) {
+                            viewModel.setEvent(
+                                AnalyticsContract.Event.ChangeSettings(
+                                    state.settings.copy(minAnomalyDeviationPercent = newValue),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         if (showSpreads) {
             if (state.spreadOpportunities.isEmpty()) {
                 EmptyStateCard(
@@ -140,7 +183,7 @@ internal fun AnalyticsScreen(viewModel: AnalyticsViewModel) {
             if (state.priceAnomalies.isEmpty()) {
                 EmptyStateCard(
                     title = strings.noAnomaliesTitle,
-                    body = strings.noAnomaliesBody,
+                    body = strings.noAnomaliesBody(Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)),
                 )
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {

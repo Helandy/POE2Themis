@@ -22,19 +22,22 @@ import com.poe2themis.presentation.theme.ThemisColors
 import com.poe2themis.presentation.theme.ThemisMonospaceFont
 
 /**
- * Слайдер минимального профита, 0–100% с шагом 1%.
+ * Слайдер процентного порога (мин. прибыль, порог спреда или аномалии).
  *
  * При перетаскивании значение держится локально, а в [onCommit] уходит
- * только при отпускании — иначе каждый тик пересчитывал бы связки.
+ * только при отпускании — иначе каждый тик пересчитывал бы списки.
  * [value] берётся из настроек и пересинхронизируется, когда меняется извне.
  */
 @Composable
-internal fun ProfitSlider(
+internal fun PercentThresholdSlider(
     value: Double,
     onCommit: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    maxValue: Double = 100.0,
+    steps: Int = 99,
+    testTag: String = "percent_threshold_slider",
 ) {
-    var dragValue by remember(value) { mutableStateOf(value.coerceIn(0.0, 100.0)) }
+    var dragValue by remember(value) { mutableStateOf(value.coerceIn(0.0, maxValue)) }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -44,11 +47,11 @@ internal fun ProfitSlider(
             value = dragValue.toFloat(),
             onValueChange = { dragValue = it.toDouble() },
             onValueChangeFinished = {
-                if (dragValue != value.coerceIn(0.0, 100.0)) onCommit(dragValue)
+                if (dragValue != value.coerceIn(0.0, maxValue)) onCommit(dragValue)
             },
-            valueRange = 0f..100f,
-            steps = 99,
-            modifier = Modifier.width(170.dp).testTag("market_profit_slider"),
+            valueRange = 0f..maxValue.toFloat(),
+            steps = steps,
+            modifier = Modifier.width(170.dp).testTag(testTag),
             colors = SliderDefaults.colors(
                 thumbColor = ThemisColors.Gold,
                 activeTrackColor = ThemisColors.Gold.copy(alpha = 0.55f),

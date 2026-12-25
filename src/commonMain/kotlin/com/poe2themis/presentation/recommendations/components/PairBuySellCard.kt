@@ -178,36 +178,76 @@ internal fun PairBuySellCard(
         // Buy price (trimmed)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = strings.buyLabel(timeWindow == TimeWindow.HOURS_24),
+                text = strings.buyLabel,
                 fontSize = 10.sp,
                 color = ThemisColors.TextSecondary,
             )
-            Text(
-                text = "${Formatters.formatRate(quote.buyPrice)} $quoteName",
-                fontSize = 12.sp,
-                fontFamily = ThemisMonospaceFont,
-                fontWeight = FontWeight.Medium,
-                color = ThemisColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = Formatters.formatRate(quote.buyPrice),
+                    fontSize = 12.sp,
+                    fontFamily = ThemisMonospaceFont,
+                    fontWeight = FontWeight.Medium,
+                    color = ThemisColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                CoilItemIcon(
+                    rawId = quote.quoteCurrency,
+                    matcher = matcher,
+                    catalog = catalog,
+                    preferRussian = preferRussian,
+                    sizeDp = 16,
+                )
+            }
+            ReciprocalPriceRow(
+                price = quote.buyPrice,
+                itemCurrency = quote.itemCurrency,
+                quoteCurrency = quote.quoteCurrency,
+                matcher = matcher,
+                catalog = catalog,
+                preferRussian = preferRussian,
             )
         }
 
         // Sell price (trimmed)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = strings.sellLabel(timeWindow == TimeWindow.HOURS_24),
+                text = strings.sellLabel,
                 fontSize = 10.sp,
                 color = ThemisColors.TextSecondary,
             )
-            Text(
-                text = "${Formatters.formatRate(quote.sellPrice)} $quoteName",
-                fontSize = 12.sp,
-                fontFamily = ThemisMonospaceFont,
-                fontWeight = FontWeight.Medium,
-                color = ThemisColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = Formatters.formatRate(quote.sellPrice),
+                    fontSize = 12.sp,
+                    fontFamily = ThemisMonospaceFont,
+                    fontWeight = FontWeight.Medium,
+                    color = ThemisColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                CoilItemIcon(
+                    rawId = quote.quoteCurrency,
+                    matcher = matcher,
+                    catalog = catalog,
+                    preferRussian = preferRussian,
+                    sizeDp = 16,
+                )
+            }
+            ReciprocalPriceRow(
+                price = quote.sellPrice,
+                itemCurrency = quote.itemCurrency,
+                quoteCurrency = quote.quoteCurrency,
+                matcher = matcher,
+                catalog = catalog,
+                preferRussian = preferRussian,
             )
         }
 
@@ -255,5 +295,54 @@ internal fun PairBuySellCard(
                 maxLines = 1,
             )
         }
+    }
+}
+
+/** Обратная котировка: сколько товара можно купить на 1 сферу квоты (`1 [квота] = X [товар]`). */
+@Composable
+private fun ReciprocalPriceRow(
+    price: Double,
+    itemCurrency: String,
+    quoteCurrency: String,
+    matcher: ItemNameMatcher,
+    catalog: PoeNinjaCatalog,
+    preferRussian: Boolean,
+) {
+    if (!price.isFinite() || price <= 0.0) return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = "1",
+            fontSize = 11.sp,
+            fontFamily = ThemisMonospaceFont,
+            color = ThemisColors.TextSecondary,
+        )
+        CoilItemIcon(
+            rawId = quoteCurrency,
+            matcher = matcher,
+            catalog = catalog,
+            preferRussian = preferRussian,
+            sizeDp = 14,
+        )
+        Text(
+            text = "=",
+            fontSize = 11.sp,
+            color = ThemisColors.TextSecondary,
+        )
+        Text(
+            text = Formatters.formatRate(1.0 / price),
+            fontSize = 11.sp,
+            fontFamily = ThemisMonospaceFont,
+            color = ThemisColors.TextSecondary,
+        )
+        CoilItemIcon(
+            rawId = itemCurrency,
+            matcher = matcher,
+            catalog = catalog,
+            preferRussian = preferRussian,
+            sizeDp = 14,
+        )
     }
 }

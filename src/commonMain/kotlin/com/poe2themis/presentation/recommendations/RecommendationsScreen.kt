@@ -469,8 +469,9 @@ internal fun RecommendationsScreen(viewModel: RecommendationsViewModel) {
                                 fontWeight = FontWeight.SemiBold,
                                 color = ThemisColors.TextSecondary,
                             )
-                            ProfitSlider(
+                            PercentThresholdSlider(
                                 value = state.settings.minProfitPercent,
+                                testTag = "market_profit_slider",
                                 onCommit = { newValue ->
                                     if (newValue != state.settings.minProfitPercent) {
                                         viewModel.setEvent(

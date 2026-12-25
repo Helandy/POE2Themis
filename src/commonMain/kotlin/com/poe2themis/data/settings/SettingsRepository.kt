@@ -19,7 +19,8 @@ data class AppSettings(
     val timeWindow: TimeWindow = TimeWindow.HOUR_1,
     val minSpreadPercent: Double = 8.0,
     val minAnomalyDeviationPercent: Double = 15.0,
-    val pollIntervalMinutes: Int = 5,
+    // Данные публикует GitHub Actions раз в час, чаще опрашивать бессмысленно.
+    val pollIntervalMinutes: Int = 60,
     val autoRefreshEnabled: Boolean = true,
     val excludedCurrenciesRaw: String = "",
 ) {

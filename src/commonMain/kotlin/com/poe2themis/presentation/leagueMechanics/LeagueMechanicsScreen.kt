@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +71,7 @@ import androidx.compose.ui.window.Dialog
 import com.poe2themis.data.remote.PoeNinjaCatalog
 import com.poe2themis.data.settings.AppSettings
 import com.poe2themis.domain.analytics.LeagueMechanicSummary
+import com.poe2themis.domain.analytics.LeagueCurrencyValuation
 import com.poe2themis.domain.usecase.AnalyzeLeagueMechanicsUseCase
 import com.poe2themis.domain.catalog.ItemNameMatcher
 import com.poe2themis.domain.model.ArbitrageCycle
@@ -107,10 +110,12 @@ internal enum class MechanicSortMode(val label: String) {
     AVG_PRICE("Средн. цена"),
 }
 
-internal enum class MechanicItemSortMode(val label: String) {
-    PRICE_DIV("По цене"),
-    VOLUME("По объёму"),
-    GOLD_FEE("По пошлине"),
+internal enum class MechanicItemSortColumn {
+    NAME,
+    PRICE_DIVINE,
+    PRICE_CHAOS,
+    VOLUME,
+    GOLD_FEE,
 }
 
 @Composable
@@ -120,7 +125,24 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
     val strings = LocalThemisStrings.current
     val analyzer = remember { AnalyzeLeagueMechanicsUseCase() }
     var sortMode by remember { mutableStateOf(MechanicSortMode.VOLUME_DIV) }
-    var itemSortMode by remember { mutableStateOf(MechanicItemSortMode.PRICE_DIV) }
+    var itemSortColumn by remember { mutableStateOf(MechanicItemSortColumn.PRICE_DIVINE) }
+    var itemSortAscending by remember { mutableStateOf(false) }
+    val itemsListState = rememberLazyListState()
+
+    // При смене сортировки список должен вернуться в начало, а не оставаться
+    // на том же смещении (после перестановки первый элемент «плывёт» вниз).
+    LaunchedEffect(itemSortColumn, itemSortAscending) {
+        itemsListState.scrollToItem(0)
+    }
+
+    fun toggleSort(column: MechanicItemSortColumn) {
+        if (column == itemSortColumn) {
+            itemSortAscending = !itemSortAscending
+        } else {
+            itemSortColumn = column
+            itemSortAscending = false
+        }
+    }
     var search by remember { mutableStateOf("") }
     val periodUnit = if (state.settings.timeWindow == TimeWindow.HOURS_24) strings.periodUnit24h else strings.periodUnitHourShort
 
@@ -139,7 +161,7 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
     val activeSummary: LeagueMechanicSummary? = summaries.firstOrNull { it.category == selectedCategory }
         ?: summaries.firstOrNull()
 
-    val filteredItems = remember(activeSummary, search, itemSortMode, state.itemMatcher, state.catalog, preferRussian) {
+    val filteredItems = remember(activeSummary, search, itemSortColumn, itemSortAscending, state.itemMatcher, state.catalog, preferRussian) {
         val items = activeSummary?.items.orEmpty()
         val q = search.trim().lowercase()
         val matched = if (q.isEmpty()) {
@@ -151,11 +173,16 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                     v.rawId.lowercase().contains(q)
             }
         }
-        when (itemSortMode) {
-            MechanicItemSortMode.PRICE_DIV -> matched.sortedByDescending { it.priceInDivine ?: -1.0 }
-            MechanicItemSortMode.VOLUME -> matched.sortedByDescending { it.hourlyVolume }
-            MechanicItemSortMode.GOLD_FEE -> matched.sortedByDescending { it.goldFee }
+        val comparator = when (itemSortColumn) {
+            MechanicItemSortColumn.NAME -> compareBy<LeagueCurrencyValuation> {
+                resolveItemName(it.rawId, state.itemMatcher, state.catalog, preferRussian)
+            }
+            MechanicItemSortColumn.PRICE_DIVINE -> compareBy { it.priceInDivine ?: Double.NEGATIVE_INFINITY }
+            MechanicItemSortColumn.PRICE_CHAOS -> compareBy { it.priceInChaos ?: Double.NEGATIVE_INFINITY }
+            MechanicItemSortColumn.VOLUME -> compareBy { it.hourlyVolume }
+            MechanicItemSortColumn.GOLD_FEE -> compareBy { it.goldFee }
         }
+        if (itemSortAscending) matched.sortedWith(comparator) else matched.sortedWith(comparator.reversed())
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -256,18 +283,30 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CycleMetaChip(
                                     label = strings.chipTurnover(periodUnit),
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine)} div",
+                                    value = Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine),
                                     valueColor = ThemisColors.Profit,
+                                    iconRawId = "divine",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipMax,
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.maxPriceDivine)} div",
+                                    value = Formatters.formatCompactCurrency(activeSummary.maxPriceDivine),
                                     valueColor = ThemisColors.Gold,
+                                    iconRawId = "divine",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipAvg,
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.avgPriceChaos)} c",
+                                    value = Formatters.formatCompactCurrency(activeSummary.avgPriceChaos),
                                     valueColor = ThemisColors.TextPrimary,
+                                    iconRawId = "chaos",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipShown,
@@ -288,20 +327,6 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                                 singleLine = true,
                                 modifier = Modifier.width(240.dp),
                             )
-                            CompactFilterGroup(label = strings.tableSortLabel) {
-                                MechanicItemSortMode.entries.forEach { mode ->
-                                    val label = when (mode) {
-                                        MechanicItemSortMode.PRICE_DIV -> strings.mechItemSortPrice
-                                        MechanicItemSortMode.VOLUME -> strings.mechItemSortVolume
-                                        MechanicItemSortMode.GOLD_FEE -> strings.mechItemSortGoldFee
-                                    }
-                                    CompactPillToggle(
-                                        text = label,
-                                        selected = itemSortMode == mode,
-                                        onClick = { itemSortMode = mode },
-                                    )
-                                }
-                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -315,49 +340,55 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+SortableTableHeader(
                             text = strings.colItem,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
+                            column = MechanicItemSortColumn.NAME,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.NAME) },
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colPriceDivine,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.PRICE_DIVINE,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_DIVINE) },
+                            alignEnd = true,
                             modifier = Modifier.width(116.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colPriceChaos,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.PRICE_CHAOS,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_CHAOS) },
+                            alignEnd = true,
                             modifier = Modifier.width(116.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colVolumePer(periodUnit),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.VOLUME,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.VOLUME) },
+                            alignEnd = true,
                             modifier = Modifier.width(100.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colFee,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.GOLD_FEE,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.GOLD_FEE) },
+                            alignEnd = true,
                             modifier = Modifier.width(90.dp),
                         )
                     }
                     Spacer(Modifier.height(4.dp))
 
                     LazyColumn(
+                        state = itemsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
@@ -395,25 +426,69 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                                     )
                                     CopyIconButton(textToCopy = itemName)
                                 }
-                                Text(
-                                    text = item.priceInDivine?.let { "${Formatters.formatRate(it)} div" } ?: "—",
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (item.priceInDivine != null && item.priceInDivine >= 1.0) ThemisColors.Gold else ThemisColors.TextPrimary,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(116.dp),
-                                )
-                                Text(
-                                    text = item.priceInChaos?.let { "${Formatters.formatRate(it)} c" } ?: "—",
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    color = ThemisColors.TextPrimary,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(116.dp),
-                                )
+                                if (item.priceInDivine != null) {
+                                    Row(
+                                        modifier = Modifier.width(116.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = Formatters.formatRate(item.priceInDivine),
+                                            fontSize = 12.sp,
+                                            fontFamily = ThemisMonospaceFont,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.priceInDivine >= 1.0) ThemisColors.Gold else ThemisColors.TextPrimary,
+                                            maxLines = 1,
+                                        )
+                                        CoilItemIcon(
+                                            rawId = "divine",
+                                            matcher = state.itemMatcher,
+                                            catalog = state.catalog,
+                                            preferRussian = preferRussian,
+                                            sizeDp = 14,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "—",
+                                        fontSize = 12.sp,
+                                        fontFamily = ThemisMonospaceFont,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        modifier = Modifier.width(116.dp),
+                                    )
+                                }
+                                if (item.priceInChaos != null) {
+                                    Row(
+                                        modifier = Modifier.width(116.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = Formatters.formatRate(item.priceInChaos),
+                                            fontSize = 12.sp,
+                                            fontFamily = ThemisMonospaceFont,
+                                            color = ThemisColors.TextPrimary,
+                                            maxLines = 1,
+                                        )
+                                        CoilItemIcon(
+                                            rawId = "chaos",
+                                            matcher = state.itemMatcher,
+                                            catalog = state.catalog,
+                                            preferRussian = preferRussian,
+                                            sizeDp = 14,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "—",
+                                        fontSize = 12.sp,
+                                        fontFamily = ThemisMonospaceFont,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        modifier = Modifier.width(116.dp),
+                                    )
+                                }
                                 Text(
                                     text = Formatters.formatVolume(item.hourlyVolume),
                                     fontSize = 12.sp,
@@ -569,18 +644,30 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CycleMetaChip(
                                     label = strings.chipTurnover(periodUnit),
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine)} div",
+                                    value = Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine),
                                     valueColor = ThemisColors.Profit,
+                                    iconRawId = "divine",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipMax,
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.maxPriceDivine)} div",
+                                    value = Formatters.formatCompactCurrency(activeSummary.maxPriceDivine),
                                     valueColor = ThemisColors.Gold,
+                                    iconRawId = "divine",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipAvg,
-                                    value = "${Formatters.formatCompactCurrency(activeSummary.avgPriceChaos)} c",
+                                    value = Formatters.formatCompactCurrency(activeSummary.avgPriceChaos),
                                     valueColor = ThemisColors.TextPrimary,
+                                    iconRawId = "chaos",
+                                    matcher = state.itemMatcher,
+                                    catalog = state.catalog,
+                                    preferRussian = preferRussian,
                                 )
                                 CycleMetaChip(
                                     label = strings.chipShown,
@@ -601,20 +688,6 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                                 singleLine = true,
                                 modifier = Modifier.width(240.dp),
                             )
-                            CompactFilterGroup(label = strings.tableSortLabel) {
-                                MechanicItemSortMode.entries.forEach { mode ->
-                                    val label = when (mode) {
-                                        MechanicItemSortMode.PRICE_DIV -> strings.mechItemSortPrice
-                                        MechanicItemSortMode.VOLUME -> strings.mechItemSortVolume
-                                        MechanicItemSortMode.GOLD_FEE -> strings.mechItemSortGoldFee
-                                    }
-                                    CompactPillToggle(
-                                        text = label,
-                                        selected = itemSortMode == mode,
-                                        onClick = { itemSortMode = mode },
-                                    )
-                                }
-                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -628,49 +701,55 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+SortableTableHeader(
                             text = strings.colItem,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
+                            column = MechanicItemSortColumn.NAME,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.NAME) },
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colPriceDivine,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.PRICE_DIVINE,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_DIVINE) },
+                            alignEnd = true,
                             modifier = Modifier.width(116.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colPriceChaos,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.PRICE_CHAOS,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_CHAOS) },
+                            alignEnd = true,
                             modifier = Modifier.width(116.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colVolumePer(periodUnit),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.VOLUME,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.VOLUME) },
+                            alignEnd = true,
                             modifier = Modifier.width(100.dp),
                         )
-                        Text(
+SortableTableHeader(
                             text = strings.colFee,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ThemisColors.TextSecondary,
-                            textAlign = TextAlign.End,
+                            column = MechanicItemSortColumn.GOLD_FEE,
+                            activeColumn = itemSortColumn,
+                            ascending = itemSortAscending,
+                            onSort = { toggleSort(MechanicItemSortColumn.GOLD_FEE) },
+                            alignEnd = true,
                             modifier = Modifier.width(90.dp),
                         )
                     }
                     Spacer(Modifier.height(4.dp))
 
                     LazyColumn(
+                        state = itemsListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
@@ -708,25 +787,69 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                                     )
                                     CopyIconButton(textToCopy = itemName)
                                 }
-                                Text(
-                                    text = item.priceInDivine?.let { "${Formatters.formatRate(it)} div" } ?: "—",
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (item.priceInDivine != null && item.priceInDivine >= 1.0) ThemisColors.Gold else ThemisColors.TextPrimary,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(116.dp),
-                                )
-                                Text(
-                                    text = item.priceInChaos?.let { "${Formatters.formatRate(it)} c" } ?: "—",
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    color = ThemisColors.TextPrimary,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(116.dp),
-                                )
+                                if (item.priceInDivine != null) {
+                                    Row(
+                                        modifier = Modifier.width(116.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = Formatters.formatRate(item.priceInDivine),
+                                            fontSize = 12.sp,
+                                            fontFamily = ThemisMonospaceFont,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.priceInDivine >= 1.0) ThemisColors.Gold else ThemisColors.TextPrimary,
+                                            maxLines = 1,
+                                        )
+                                        CoilItemIcon(
+                                            rawId = "divine",
+                                            matcher = state.itemMatcher,
+                                            catalog = state.catalog,
+                                            preferRussian = preferRussian,
+                                            sizeDp = 14,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "—",
+                                        fontSize = 12.sp,
+                                        fontFamily = ThemisMonospaceFont,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        modifier = Modifier.width(116.dp),
+                                    )
+                                }
+                                if (item.priceInChaos != null) {
+                                    Row(
+                                        modifier = Modifier.width(116.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = Formatters.formatRate(item.priceInChaos),
+                                            fontSize = 12.sp,
+                                            fontFamily = ThemisMonospaceFont,
+                                            color = ThemisColors.TextPrimary,
+                                            maxLines = 1,
+                                        )
+                                        CoilItemIcon(
+                                            rawId = "chaos",
+                                            matcher = state.itemMatcher,
+                                            catalog = state.catalog,
+                                            preferRussian = preferRussian,
+                                            sizeDp = 14,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "—",
+                                        fontSize = 12.sp,
+                                        fontFamily = ThemisMonospaceFont,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        modifier = Modifier.width(116.dp),
+                                    )
+                                }
                                 Text(
                                     text = Formatters.formatVolume(item.hourlyVolume),
                                     fontSize = 12.sp,
@@ -753,5 +876,47 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
                 }
             }
         }
+    }
+}
+
+/** Кликабельный заголовок столбца таблицы: клик выбирает столбец (по убыванию), повторный — меняет направление. */
+@Composable
+private fun SortableTableHeader(
+    text: String,
+    column: MechanicItemSortColumn,
+    activeColumn: MechanicItemSortColumn,
+    ascending: Boolean,
+    onSort: () -> Unit,
+    alignEnd: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val active = column == activeColumn
+    Row(
+        // Без ripple-подсветки: заголовок не должен «заливаться» при клике.
+        modifier = modifier.clickable(
+            indication = null,
+            interactionSource = remember { MutableInteractionSource() },
+            onClick = onSort,
+        ),
+        horizontalArrangement = if (alignEnd) Arrangement.spacedBy(3.dp, Alignment.End) else Arrangement.spacedBy(3.dp, Alignment.Start),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (active) ThemisColors.Gold else ThemisColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = when {
+                active && ascending -> "▲"
+                active -> "▼"
+                else -> "↕"
+            },
+            fontSize = 9.sp,
+            color = if (active) ThemisColors.Gold else ThemisColors.TextSecondary.copy(alpha = 0.55f),
+        )
     }
 }

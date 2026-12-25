@@ -101,6 +101,10 @@ internal fun CycleMetaChip(
     label: String,
     value: String,
     valueColor: Color,
+    iconRawId: String? = null,
+    matcher: ItemNameMatcher? = null,
+    catalog: PoeNinjaCatalog? = null,
+    preferRussian: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -120,5 +124,14 @@ internal fun CycleMetaChip(
             color = valueColor,
             maxLines = 1,
         )
+        if (iconRawId != null && matcher != null && catalog != null) {
+            CoilItemIcon(
+                rawId = iconRawId,
+                matcher = matcher,
+                catalog = catalog,
+                preferRussian = preferRussian,
+                sizeDp = 14,
+            )
+        }
     }
 }

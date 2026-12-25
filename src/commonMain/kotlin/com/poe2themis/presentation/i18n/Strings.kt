@@ -84,8 +84,8 @@ interface ThemisStrings {
 
     // Buy/Sell card
     fun forQuote(quoteName: String): String
-    fun buyLabel(is24h: Boolean): String
-    fun sellLabel(is24h: Boolean): String
+    val buyLabel: String
+    val sellLabel: String
     fun volumePeriodLabel(periodLabel: String, itemVol: String, quoteVol: String): String
 
     // Cycle card
@@ -127,9 +127,6 @@ interface ThemisStrings {
     val mechSortVolumeDiv: String
     val mechSortMaxPrice: String
     val mechSortAvgPrice: String
-    val mechItemSortPrice: String
-    val mechItemSortVolume: String
-    val mechItemSortGoldFee: String
     val mechanicsEmptyTitle: String
     val mechanicsEmptyBody: String
     fun itemsCountSuffix(count: Int): String
@@ -141,7 +138,6 @@ interface ThemisStrings {
     val chipAvg: String
     val chipShown: String
     val searchItemPlaceholder: String
-    val tableSortLabel: String
     val colItem: String
     val colPriceDivine: String
     val colPriceChaos: String
@@ -154,7 +150,9 @@ interface ThemisStrings {
     val noSpreadsTitle: String
     fun noSpreadsBody(threshold: String): String
     val noAnomaliesTitle: String
-    val noAnomaliesBody: String
+    fun noAnomaliesBody(threshold: String): String
+    val analyticsMinSpread: String
+    val analyticsMinAnomaly: String
     fun spreadRowDetails(mid: String, low: String, high: String, volA: String, volB: String): String
     fun anomalyRowDetails(current: String, sampleCount: Int, baseline: String, minVol: String): String
 
@@ -172,11 +170,6 @@ interface ThemisStrings {
     val settingsTitle: String
     val settingsLeagueLabel: String
     val settingsSelectLeague: String
-    val settingsMinVolume: String
-    val settingsMinProfit: String
-    val settingsMaxCycleLength: String
-    val settingsMinSpread: String
-    val settingsMinAnomaly: String
     val settingsPollInterval: String
     fun settingsAutoRefresh(minutes: Int): String
     val settingsSaveButton: String
@@ -192,7 +185,7 @@ object RuStrings : ThemisStrings {
     override fun screenTitle(screen: ThemisScreen) = when (screen) {
         ThemisScreen.RECOMMENDATIONS -> "Рынок"
         ThemisScreen.LEAGUE_MECHANICS -> "Лиг механики"
-        ThemisScreen.ANALYTICS -> "Аномалии и спред"
+        ThemisScreen.ANALYTICS -> "Аномалии"
         ThemisScreen.HISTORY -> "История"
         ThemisScreen.SETTINGS -> "Настройки"
     }
@@ -270,8 +263,8 @@ object RuStrings : ThemisStrings {
         "По выбранной категории и фильтрам нет ликвидных пар. Попробуйте уменьшить мин. объём, выбрать период 24 часа или сбросить фильтр валюты расчёта."
 
     override fun forQuote(quoteName: String) = "за $quoteName"
-    override fun buyLabel(is24h: Boolean) = if (is24h) "Покупка (P10)" else "Покупка (+10%)"
-    override fun sellLabel(is24h: Boolean) = if (is24h) "Продажа (P90)" else "Продажа (−10%)"
+    override val buyLabel = "Покупка"
+    override val sellLabel = "Продажа"
     override fun volumePeriodLabel(periodLabel: String, itemVol: String, quoteVol: String) =
         "Объём $periodLabel: $itemVol / $quoteVol"
 
@@ -314,9 +307,6 @@ object RuStrings : ThemisStrings {
     override val mechSortVolumeDiv = "Оборот (Div)"
     override val mechSortMaxPrice = "Макс. цена"
     override val mechSortAvgPrice = "Средн. цена"
-    override val mechItemSortPrice = "По цене"
-    override val mechItemSortVolume = "По объёму"
-    override val mechItemSortGoldFee = "По пошлине"
     override val mechanicsEmptyTitle = "Нет данных по лиг механикам"
     override val mechanicsEmptyBody =
         "Дождитесь загрузки снимка рынка с парой Divine / Chaos, чтобы рассчитать стоимость валют."
@@ -329,7 +319,6 @@ object RuStrings : ThemisStrings {
     override val chipAvg = "Средн."
     override val chipShown = "Показано"
     override val searchItemPlaceholder = "Поиск предмета..."
-    override val tableSortLabel = "Таблица"
     override val colItem = "Предмет"
     override val colPriceDivine = "Цена (Divine)"
     override val colPriceChaos = "Цена (Chaos)"
@@ -341,8 +330,10 @@ object RuStrings : ThemisStrings {
     override val noSpreadsTitle = "Пар с широким спредом нет"
     override fun noSpreadsBody(threshold: String) = "Нет ликвидных пар со спредом выше $threshold."
     override val noAnomaliesTitle = "Ценовых аномалий пока не обнаружено"
-    override val noAnomaliesBody =
-        "Для сравнения с медианой нужно минимум 2 завершённых часа в локальной истории."
+    override fun noAnomaliesBody(threshold: String) =
+        "Нет пар с отклонением от медианы выше $threshold. Для сравнения нужно минимум 2 завершённых часа в локальной истории."
+    override val analyticsMinSpread = "Порог спреда"
+    override val analyticsMinAnomaly = "Порог аномалии"
     override fun spreadRowDetails(mid: String, low: String, high: String, volA: String, volB: String) =
         "Средн.: $mid · Мин/Макс: $low — $high · Объём: $volA / $volB"
     override fun anomalyRowDetails(current: String, sampleCount: Int, baseline: String, minVol: String) =
@@ -362,15 +353,10 @@ object RuStrings : ThemisStrings {
     override val settingsTitle = "Настройки мониторинга"
     override val settingsLeagueLabel = "Лига (из API)"
     override val settingsSelectLeague = "Выберите лигу"
-    override val settingsMinVolume = "Мин. объём пары"
-    override val settingsMinProfit = "Мин. прибыль %"
-    override val settingsMaxCycleLength = "Макс. длина цикла"
-    override val settingsMinSpread = "Порог спреда %"
-    override val settingsMinAnomaly = "Порог аномалии %"
     override val settingsPollInterval = "Интервал опроса (мин)"
     override fun settingsAutoRefresh(minutes: Int) =
         "Автоопрос каждые $minutes мин (только пока приложение запущено)"
-    override val settingsSaveButton = "Сохранить и пересчитать"
+    override val settingsSaveButton = "Сохранить"
     override val settingsSavedNotice = "Сохранено"
 }
 
@@ -383,7 +369,7 @@ object EnStrings : ThemisStrings {
     override fun screenTitle(screen: ThemisScreen) = when (screen) {
         ThemisScreen.RECOMMENDATIONS -> "Market"
         ThemisScreen.LEAGUE_MECHANICS -> "Mechanics"
-        ThemisScreen.ANALYTICS -> "Spreads & Anomalies"
+        ThemisScreen.ANALYTICS -> "Anomalies"
         ThemisScreen.HISTORY -> "History"
         ThemisScreen.SETTINGS -> "Settings"
     }
@@ -485,8 +471,8 @@ object EnStrings : ThemisStrings {
         "No liquid pairs match the selected category and filters. Try lowering min volume, selecting 24 hours, or resetting the quote currency filter."
 
     override fun forQuote(quoteName: String) = "for $quoteName"
-    override fun buyLabel(is24h: Boolean) = if (is24h) "Buy (P10)" else "Buy (+10%)"
-    override fun sellLabel(is24h: Boolean) = if (is24h) "Sell (P90)" else "Sell (−10%)"
+    override val buyLabel = "Buy"
+    override val sellLabel = "Sell"
     override fun volumePeriodLabel(periodLabel: String, itemVol: String, quoteVol: String) =
         "Volume $periodLabel: $itemVol / $quoteVol"
 
@@ -529,9 +515,6 @@ object EnStrings : ThemisStrings {
     override val mechSortVolumeDiv = "Turnover (Div)"
     override val mechSortMaxPrice = "Max price"
     override val mechSortAvgPrice = "Avg price"
-    override val mechItemSortPrice = "By price"
-    override val mechItemSortVolume = "By volume"
-    override val mechItemSortGoldFee = "By fee"
     override val mechanicsEmptyTitle = "No league mechanics data"
     override val mechanicsEmptyBody =
         "Wait for a market snapshot containing Divine / Chaos to calculate item values."
@@ -544,7 +527,6 @@ object EnStrings : ThemisStrings {
     override val chipAvg = "Avg"
     override val chipShown = "Shown"
     override val searchItemPlaceholder = "Search item..."
-    override val tableSortLabel = "Sort"
     override val colItem = "Item"
     override val colPriceDivine = "Price (Divine)"
     override val colPriceChaos = "Price (Chaos)"
@@ -556,8 +538,10 @@ object EnStrings : ThemisStrings {
     override val noSpreadsTitle = "No wide-spread pairs"
     override fun noSpreadsBody(threshold: String) = "No liquid pairs with spread above $threshold."
     override val noAnomaliesTitle = "No price anomalies detected yet"
-    override val noAnomaliesBody =
-        "At least 2 completed hours in local history are needed to compute the median baseline."
+    override fun noAnomaliesBody(threshold: String) =
+        "No pairs deviate from the median by more than $threshold. At least 2 completed hours in local history are needed for the median baseline."
+    override val analyticsMinSpread = "Spread threshold"
+    override val analyticsMinAnomaly = "Anomaly threshold"
     override fun spreadRowDetails(mid: String, low: String, high: String, volA: String, volB: String) =
         "Mid: $mid · Min/Max: $low — $high · Vol: $volA / $volB"
     override fun anomalyRowDetails(current: String, sampleCount: Int, baseline: String, minVol: String) =
@@ -577,15 +561,10 @@ object EnStrings : ThemisStrings {
     override val settingsTitle = "Monitoring settings"
     override val settingsLeagueLabel = "League (from API)"
     override val settingsSelectLeague = "Select league"
-    override val settingsMinVolume = "Min pair volume"
-    override val settingsMinProfit = "Min profit %"
-    override val settingsMaxCycleLength = "Max cycle length"
-    override val settingsMinSpread = "Spread threshold %"
-    override val settingsMinAnomaly = "Anomaly threshold %"
     override val settingsPollInterval = "Poll interval (min)"
     override fun settingsAutoRefresh(minutes: Int) =
         "Auto-refresh every $minutes min (only while app is open)"
-    override val settingsSaveButton = "Save and recalculate"
+    override val settingsSaveButton = "Save"
     override val settingsSavedNotice = "Saved"
 }
 

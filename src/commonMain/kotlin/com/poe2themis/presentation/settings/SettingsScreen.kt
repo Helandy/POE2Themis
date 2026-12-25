@@ -103,11 +103,6 @@ internal fun SettingsScreen(viewModel: SettingsViewModel) {
     val knownLeagues = state.knownLeagues
     val strings = LocalThemisStrings.current
     var league by remember(settings.league) { mutableStateOf(settings.league) }
-    var minVolume by remember(settings.minPairVolume) { mutableStateOf(settings.minPairVolume.toString()) }
-    var minProfit by remember(settings.minProfitPercent) { mutableStateOf(settings.minProfitPercent.toString()) }
-    var maxCycleLen by remember(settings.maxCycleLength) { mutableStateOf(settings.maxCycleLength.toString()) }
-    var minSpread by remember(settings.minSpreadPercent) { mutableStateOf(settings.minSpreadPercent.toString()) }
-    var minAnomaly by remember(settings.minAnomalyDeviationPercent) { mutableStateOf(settings.minAnomalyDeviationPercent.toString()) }
     var pollInterval by remember(settings.pollIntervalMinutes) { mutableStateOf(settings.pollIntervalMinutes.toString()) }
     var autoRefresh by remember(settings.autoRefreshEnabled) { mutableStateOf(settings.autoRefreshEnabled) }
     var leagueMenuExpanded by remember { mutableStateOf(false) }
@@ -187,72 +182,32 @@ internal fun SettingsScreen(viewModel: SettingsViewModel) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = minVolume,
-                onValueChange = { minVolume = it; savedNotice = false },
-                label = { Text(strings.settingsMinVolume) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = minProfit,
-                onValueChange = { minProfit = it; savedNotice = false },
-                label = { Text(strings.settingsMinProfit) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = maxCycleLen,
-                onValueChange = { maxCycleLen = it; savedNotice = false },
-                label = { Text(strings.settingsMaxCycleLength) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = minSpread,
-                onValueChange = { minSpread = it; savedNotice = false },
-                label = { Text(strings.settingsMinSpread) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = minAnomaly,
-                onValueChange = { minAnomaly = it; savedNotice = false },
-                label = { Text(strings.settingsMinAnomaly) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = pollInterval,
-                onValueChange = { pollInterval = it; savedNotice = false },
-                label = { Text(strings.settingsPollInterval) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        OutlinedTextField(
+            value = pollInterval,
+            onValueChange = { pollInterval = it; savedNotice = false },
+            label = { Text(strings.settingsPollInterval) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Switch(
                 checked = autoRefresh,
                 onCheckedChange = { autoRefresh = it; savedNotice = false },
             )
-            Text(strings.settingsAutoRefresh(settings.pollIntervalMinutes), color = ThemisColors.TextPrimary)
+            Text(
+                strings.settingsAutoRefresh(pollInterval.trim().toIntOrNull()?.coerceIn(1, 60) ?: settings.pollIntervalMinutes),
+                color = ThemisColors.TextPrimary,
+            )
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = {
+                    // Остальные фильтры (объём, прибыль, длина цикла, пороги
+                    // спреда/аномалий) меняются на своих экранах и здесь не сбрасываются.
                     val updated = settings.copy(
                         league = league.trim().ifBlank { "Conquerors of Wraeclast" },
-                        minPairVolume = minVolume.trim().toLongOrNull()?.coerceAtLeast(0L) ?: settings.minPairVolume,
-                        minProfitPercent = minProfit.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: settings.minProfitPercent,
-                        maxCycleLength = maxCycleLen.trim().toIntOrNull()?.coerceIn(2, 6) ?: settings.maxCycleLength,
-                        minSpreadPercent = minSpread.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: settings.minSpreadPercent,
-                        minAnomalyDeviationPercent = minAnomaly.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: settings.minAnomalyDeviationPercent,
                         pollIntervalMinutes = pollInterval.trim().toIntOrNull()?.coerceIn(1, 60) ?: settings.pollIntervalMinutes,
                         autoRefreshEnabled = autoRefresh,
                     )

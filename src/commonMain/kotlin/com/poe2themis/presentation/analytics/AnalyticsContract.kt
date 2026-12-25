@@ -20,5 +20,7 @@ internal interface AnalyticsContract {
         val preferRussian: Boolean = true,
     ) : UiState
 
-    sealed interface Event : UiEvent
+    sealed interface Event : UiEvent {
+        data class ChangeSettings(val settings: AppSettings) : Event
+    }
 }

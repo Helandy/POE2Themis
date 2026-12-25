@@ -3,6 +3,7 @@ package com.poe2themis.presentation.analytics
 import androidx.lifecycle.viewModelScope
 import com.poe2themis.presentation.mvi.BaseViewModel
 import com.poe2themis.presentation.mvi.NoEffect
+import com.poe2themis.presentation.viewmodel.ThemisContract
 import com.poe2themis.presentation.viewmodel.ThemisViewModel
 import kotlinx.coroutines.launch
 
@@ -28,7 +29,11 @@ internal class AnalyticsViewModel(
         }
     }
 
-    override fun onEvent(event: AnalyticsContract.Event) = Unit
+    override fun onEvent(event: AnalyticsContract.Event) {
+        when (event) {
+            is AnalyticsContract.Event.ChangeSettings -> root.setEvent(ThemisContract.Event.UpdateSettings(event.settings))
+        }
+    }
 
     companion object {
         /** Фабрика для composable `viewModel()`: экранный VM получает корневой [ThemisViewModel]. */
