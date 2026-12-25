@@ -117,28 +117,36 @@ internal fun SummaryMetricCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
-    Row(
+    // Колонка, а не строка: на узких экранах заголовок+значение не вытесняют
+    // друг друга, а подзаголовок занимает всю ширину и обрезается эллипсисом.
+    Column(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(ThemisColors.SurfaceVariant)
             .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Text(
-            text = title,
-            fontSize = 11.sp,
-            color = ThemisColors.TextSecondary,
-            maxLines = 1,
-        )
-        Text(
-            text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            fontFamily = ThemisMonospaceFont,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                color = ThemisColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                fontFamily = ThemisMonospaceFont,
+                maxLines = 1,
+            )
+        }
         if (subtitle != null) {
             Text(
                 text = subtitle,
