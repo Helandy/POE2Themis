@@ -99,96 +99,139 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Composable
-internal fun AnalyticsScreen(viewModel: AnalyticsViewModel) {
+internal fun AnalyticsScreen(
+    viewModel: AnalyticsViewModel,
+    topBanner: (@Composable () -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val preferRussian = state.preferRussian
     val strings = LocalThemisStrings.current
     var showSpreads by remember { mutableStateOf(true) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = showSpreads,
-                onClick = { showSpreads = true },
-                label = { Text(strings.wideSpreadTab(state.spreadOpportunities.size)) },
-            )
-            FilterChip(
-                selected = !showSpreads,
-                onClick = { showSpreads = false },
-                label = { Text(strings.anomaliesTab(state.priceAnomalies.size)) },
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        // Порог активного раздела: пост-фильтр поверх кэша, пересчёт графа не нужен.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = if (showSpreads) strings.analyticsMinSpread else strings.analyticsMinAnomaly,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ThemisColors.TextSecondary,
-            )
-            if (showSpreads) {
-                PercentThresholdSlider(
-                    value = state.settings.minSpreadPercent,
-                    testTag = "analytics_spread_slider",
-                    onCommit = { newValue ->
-                        if (newValue != state.settings.minSpreadPercent) {
-                            viewModel.setEvent(
-                                AnalyticsContract.Event.ChangeSettings(
-                                    state.settings.copy(minSpreadPercent = newValue),
-                                ),
-                            )
-                        }
-                    },
+    @Composable
+    fun TabsAndThreshold() {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = showSpreads,
+                    onClick = { showSpreads = true },
+                    label = { Text(strings.wideSpreadTab(state.spreadOpportunities.size)) },
                 )
-            } else {
-                PercentThresholdSlider(
-                    value = state.settings.minAnomalyDeviationPercent,
-                    testTag = "analytics_anomaly_slider",
-                    onCommit = { newValue ->
-                        if (newValue != state.settings.minAnomalyDeviationPercent) {
-                            viewModel.setEvent(
-                                AnalyticsContract.Event.ChangeSettings(
-                                    state.settings.copy(minAnomalyDeviationPercent = newValue),
-                                ),
-                            )
-                        }
-                    },
+                FilterChip(
+                    selected = !showSpreads,
+                    onClick = { showSpreads = false },
+                    label = { Text(strings.anomaliesTab(state.priceAnomalies.size)) },
                 )
             }
-        }
-        Spacer(Modifier.height(12.dp))
 
-        if (showSpreads) {
-            if (state.spreadOpportunities.isEmpty()) {
-                EmptyStateCard(
-                    title = strings.noSpreadsTitle,
-                    body = strings.noSpreadsBody(Formatters.formatPercent(state.settings.minSpreadPercent)),
+            // Порог активного раздела: пост-фильтр поверх кэша, пересчёт графа не нужен.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (showSpreads) strings.analyticsMinSpread else strings.analyticsMinAnomaly,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ThemisColors.TextSecondary,
                 )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showSpreads) {
+                    PercentThresholdSlider(
+                        value = state.settings.minSpreadPercent,
+                        testTag = "analytics_spread_slider",
+                        onCommit = { newValue ->
+                            if (newValue != state.settings.minSpreadPercent) {
+                                viewModel.setEvent(
+                                    AnalyticsContract.Event.ChangeSettings(
+                                        state.settings.copy(minSpreadPercent = newValue),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    PercentThresholdSlider(
+                        value = state.settings.minAnomalyDeviationPercent,
+                        testTag = "analytics_anomaly_slider",
+                        onCommit = { newValue ->
+                            if (newValue != state.settings.minAnomalyDeviationPercent) {
+                                viewModel.setEvent(
+                                    AnalyticsContract.Event.ChangeSettings(
+                                        state.settings.copy(minAnomalyDeviationPercent = newValue),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (topBanner != null) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "top_banner") { topBanner() }
+            item(key = "analytics_controls") { TabsAndThreshold() }
+            if (showSpreads) {
+                if (state.spreadOpportunities.isEmpty()) {
+                    item(key = "empty_spreads") {
+                        EmptyStateCard(
+                            title = strings.noSpreadsTitle,
+                            body = strings.noSpreadsBody(Formatters.formatPercent(state.settings.minSpreadPercent)),
+                        )
+                    }
+                } else {
                     items(state.spreadOpportunities, key = { it.entry.marketId }) { item ->
                         SpreadRowCard(item, state.itemMatcher, state.catalog, preferRussian)
                     }
                 }
-            }
-        } else {
-            if (state.priceAnomalies.isEmpty()) {
-                EmptyStateCard(
-                    title = strings.noAnomaliesTitle,
-                    body = strings.noAnomaliesBody(Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)),
-                )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.priceAnomalies.isEmpty()) {
+                    item(key = "empty_anomalies") {
+                        EmptyStateCard(
+                            title = strings.noAnomaliesTitle,
+                            body = strings.noAnomaliesBody(Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)),
+                        )
+                    }
+                } else {
                     items(state.priceAnomalies, key = { it.entry.marketId }) { item ->
                         AnomalyRowCard(item, state.itemMatcher, state.catalog, preferRussian)
+                    }
+                }
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TabsAndThreshold()
+            Spacer(Modifier.height(12.dp))
+
+            if (showSpreads) {
+                if (state.spreadOpportunities.isEmpty()) {
+                    EmptyStateCard(
+                        title = strings.noSpreadsTitle,
+                        body = strings.noSpreadsBody(Formatters.formatPercent(state.settings.minSpreadPercent)),
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.spreadOpportunities, key = { it.entry.marketId }) { item ->
+                            SpreadRowCard(item, state.itemMatcher, state.catalog, preferRussian)
+                        }
+                    }
+                }
+            } else {
+                if (state.priceAnomalies.isEmpty()) {
+                    EmptyStateCard(
+                        title = strings.noAnomaliesTitle,
+                        body = strings.noAnomaliesBody(Formatters.formatPercent(state.settings.minAnomalyDeviationPercent)),
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.priceAnomalies, key = { it.entry.marketId }) { item ->
+                            AnomalyRowCard(item, state.itemMatcher, state.catalog, preferRussian)
+                        }
                     }
                 }
             }

@@ -97,7 +97,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Composable
-internal fun SettingsScreen(viewModel: SettingsViewModel) {
+internal fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    topBanner: (@Composable () -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val settings = state.settings
     val knownLeagues = state.knownLeagues
@@ -123,13 +126,21 @@ internal fun SettingsScreen(viewModel: SettingsViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .clip(RoundedCornerShape(10.dp))
-            .background(ThemisColors.Surface)
-            .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (topBanner != null) {
+            topBanner()
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(ThemisColors.Surface)
+                .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         Text(
             text = strings.settingsTitle,
             style = MaterialTheme.typography.titleMedium,
@@ -223,6 +234,7 @@ internal fun SettingsScreen(viewModel: SettingsViewModel) {
             if (savedNotice) {
                 Text(strings.settingsSavedNotice, color = ThemisColors.Profit, fontSize = 13.sp)
             }
+        }
         }
     }
 }

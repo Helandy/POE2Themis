@@ -101,7 +101,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Composable
-internal fun HistoryScreen(viewModel: HistoryViewModel) {
+internal fun HistoryScreen(
+    viewModel: HistoryViewModel,
+    topBanner: (@Composable () -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val preferRussian = state.preferRussian
     val strings = LocalThemisStrings.current
@@ -123,11 +126,17 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         if (maxWidth < ThemisBreakpoints.CompactCategories) {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (topBanner != null) {
+                    topBanner()
+                }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(168.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(ThemisColors.Surface)
                 .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
@@ -141,7 +150,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(matchingMarkets, key = { it.marketId }) { entry ->
                     val selected = entry.marketId == state.selectedHistoryMarketId
                     Column(
@@ -175,8 +184,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
         }
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(ThemisColors.Surface)
                 .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
@@ -209,7 +217,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                 Spacer(Modifier.height(16.dp))
                 RateLineChart(
                     entries = entries,
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -219,8 +227,8 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                     color = ThemisColors.TextPrimary,
                 )
                 Spacer(Modifier.height(6.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(entries.asReversed(), key = { it.timestamp }) { entry ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    entries.asReversed().forEach { entry ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -267,7 +275,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(matchingMarkets, key = { it.marketId }) { entry ->
                     val selected = entry.marketId == state.selectedHistoryMarketId
                     Column(
@@ -302,7 +310,6 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
                 .clip(RoundedCornerShape(10.dp))
                 .background(ThemisColors.Surface)
                 .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
@@ -345,7 +352,7 @@ internal fun HistoryScreen(viewModel: HistoryViewModel) {
                     color = ThemisColors.TextPrimary,
                 )
                 Spacer(Modifier.height(6.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(entries.asReversed(), key = { it.timestamp }) { entry ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),

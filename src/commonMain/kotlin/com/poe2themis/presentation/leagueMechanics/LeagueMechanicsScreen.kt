@@ -119,7 +119,10 @@ internal enum class MechanicItemSortColumn {
 }
 
 @Composable
-internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
+internal fun LeagueMechanicsScreen(
+    viewModel: LeagueMechanicsViewModel,
+    topBanner: (@Composable () -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val preferRussian = state.preferRussian
     val strings = LocalThemisStrings.current
@@ -185,213 +188,186 @@ internal fun LeagueMechanicsScreen(viewModel: LeagueMechanicsViewModel) {
         if (itemSortAscending) matched.sortedWith(comparator) else matched.sortedWith(comparator.reversed())
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column {
-            Text(
-                text = strings.mechanicsTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = ThemisColors.TextPrimary,
-            )
-            Text(
-                text = strings.mechanicsSubtitle(periodUnit),
-                fontSize = 11.sp,
-                color = ThemisColors.TextSecondary,
-            )
-            Spacer(Modifier.height(8.dp))
-            CompactFilterGroup(label = strings.mechanicsSortLabel) {
-                MechanicSortMode.entries.forEach { mode ->
-                    val label = when (mode) {
-                        MechanicSortMode.VOLUME_DIV -> strings.mechSortVolumeDiv
-                        MechanicSortMode.MAX_PRICE -> strings.mechSortMaxPrice
-                        MechanicSortMode.AVG_PRICE -> strings.mechSortAvgPrice
-                    }
-                    CompactPillToggle(
-                        text = label,
-                        selected = sortMode == mode,
-                        onClick = { sortMode = mode },
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        if (summaries.isEmpty()) {
-            EmptyStateCard(
-                title = strings.mechanicsEmptyTitle,
-                body = strings.mechanicsEmptyBody,
-            )
-            return@Column
-        }
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val compactMechanics = maxWidth < ThemisBreakpoints.CompactCategories
-            if (compactMechanics) {
-                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        summaries.forEachIndexed { idx, summary ->
-                            val isSelected = activeSummary?.category == summary.category
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isSelected) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
-                                    .border(1.dp, if (isSelected) ThemisColors.GoldMuted else ThemisColors.Border, RoundedCornerShape(6.dp))
-                                    .clickable { selectedCategory = summary.category }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(text = "#${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = ThemisMonospaceFont, color = if (isSelected) ThemisColors.Gold else ThemisColors.TextSecondary)
-                                CategoryBadgeIcon(category = summary.category, sizeDp = 16)
-                                Text(text = strings.categoryLabel(summary.category), fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) ThemisColors.Gold else ThemisColors.TextPrimary, maxLines = 1)
-                                Text(text = strings.itemsCountSuffix(summary.itemCount), fontSize = 11.sp, fontFamily = ThemisMonospaceFont, color = ThemisColors.TextSecondary)
-                            }
-                        }
-                    }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ThemisColors.Surface)
-                    .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
-                    .padding(14.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val compactMechanics = maxWidth < ThemisBreakpoints.CompactCategories
+        if (compactMechanics) {
+            LazyColumn(
+                state = itemsListState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (activeSummary != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CategoryBadgeIcon(category = activeSummary.category, sizeDp = 22)
-                                Text(
-                                    text = strings.categoryLabel(activeSummary.category),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ThemisColors.TextPrimary,
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CycleMetaChip(
-                                    label = strings.chipTurnover(periodUnit),
-                                    value = Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine),
-                                    valueColor = ThemisColors.Profit,
-                                    iconRawId = "divine",
-                                    matcher = state.itemMatcher,
-                                    catalog = state.catalog,
-                                    preferRussian = preferRussian,
-                                )
-                                CycleMetaChip(
-                                    label = strings.chipMax,
-                                    value = Formatters.formatCompactCurrency(activeSummary.maxPriceDivine),
-                                    valueColor = ThemisColors.Gold,
-                                    iconRawId = "divine",
-                                    matcher = state.itemMatcher,
-                                    catalog = state.catalog,
-                                    preferRussian = preferRussian,
-                                )
-                                CycleMetaChip(
-                                    label = strings.chipAvg,
-                                    value = Formatters.formatCompactCurrency(activeSummary.avgPriceChaos),
-                                    valueColor = ThemisColors.TextPrimary,
-                                    iconRawId = "chaos",
-                                    matcher = state.itemMatcher,
-                                    catalog = state.catalog,
-                                    preferRussian = preferRussian,
-                                )
-                                CycleMetaChip(
-                                    label = strings.chipShown,
-                                    value = "${filteredItems.size}/${activeSummary.itemCount}",
-                                    valueColor = ThemisColors.TextSecondary,
+                if (topBanner != null) {
+                    item(key = "top_banner") { topBanner() }
+                }
+                item(key = "mechanics_header") {
+                    Column {
+                        Text(
+                            text = strings.mechanicsTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = ThemisColors.TextPrimary,
+                        )
+                        Text(
+                            text = strings.mechanicsSubtitle(periodUnit),
+                            fontSize = 11.sp,
+                            color = ThemisColors.TextSecondary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        CompactFilterGroup(label = strings.mechanicsSortLabel) {
+                            MechanicSortMode.entries.forEach { mode ->
+                                val label = when (mode) {
+                                    MechanicSortMode.VOLUME_DIV -> strings.mechSortVolumeDiv
+                                    MechanicSortMode.MAX_PRICE -> strings.mechSortMaxPrice
+                                    MechanicSortMode.AVG_PRICE -> strings.mechSortAvgPrice
+                                }
+                                CompactPillToggle(
+                                    text = label,
+                                    selected = sortMode == mode,
+                                    onClick = { sortMode = mode },
                                 )
                             }
                         }
-
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                    }
+                }
+                if (summaries.isEmpty()) {
+                    item(key = "mechanics_empty") {
+                        EmptyStateCard(
+                            title = strings.mechanicsEmptyTitle,
+                            body = strings.mechanicsEmptyBody,
+                        )
+                    }
+                } else {
+                    item(key = "mechanics_chips") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
-                                value = search,
-                                onValueChange = { search = it },
-                                placeholder = { Text(strings.searchItemPlaceholder, fontSize = 12.sp) },
-                                singleLine = true,
-                                modifier = Modifier.width(240.dp),
-                            )
+                            summaries.forEachIndexed { idx, summary ->
+                                val isSelected = activeSummary?.category == summary.category
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isSelected) ThemisColors.Gold.copy(alpha = 0.18f) else ThemisColors.SurfaceVariant)
+                                        .border(1.dp, if (isSelected) ThemisColors.GoldMuted else ThemisColors.Border, RoundedCornerShape(6.dp))
+                                        .clickable { selectedCategory = summary.category }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(text = "#${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = ThemisMonospaceFont, color = if (isSelected) ThemisColors.Gold else ThemisColors.TextSecondary)
+                                    CategoryBadgeIcon(category = summary.category, sizeDp = 16)
+                                    Text(text = strings.categoryLabel(summary.category), fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) ThemisColors.Gold else ThemisColors.TextPrimary, maxLines = 1)
+                                    Text(text = strings.itemsCountSuffix(summary.itemCount), fontSize = 11.sp, fontFamily = ThemisMonospaceFont, color = ThemisColors.TextSecondary)
+                                }
+                            }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-
-                    // Table header
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ThemisColors.Background)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-SortableTableHeader(
-                            text = strings.colItem,
-                            column = MechanicItemSortColumn.NAME,
-                            activeColumn = itemSortColumn,
-                            ascending = itemSortAscending,
-                            onSort = { toggleSort(MechanicItemSortColumn.NAME) },
-                            modifier = Modifier.weight(1f),
-                        )
-SortableTableHeader(
-                            text = strings.colPriceDivine,
-                            column = MechanicItemSortColumn.PRICE_DIVINE,
-                            activeColumn = itemSortColumn,
-                            ascending = itemSortAscending,
-                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_DIVINE) },
-                            alignEnd = true,
-                            modifier = Modifier.width(116.dp),
-                        )
-SortableTableHeader(
-                            text = strings.colPriceChaos,
-                            column = MechanicItemSortColumn.PRICE_CHAOS,
-                            activeColumn = itemSortColumn,
-                            ascending = itemSortAscending,
-                            onSort = { toggleSort(MechanicItemSortColumn.PRICE_CHAOS) },
-                            alignEnd = true,
-                            modifier = Modifier.width(116.dp),
-                        )
-SortableTableHeader(
-                            text = strings.colVolumePer(periodUnit),
-                            column = MechanicItemSortColumn.VOLUME,
-                            activeColumn = itemSortColumn,
-                            ascending = itemSortAscending,
-                            onSort = { toggleSort(MechanicItemSortColumn.VOLUME) },
-                            alignEnd = true,
-                            modifier = Modifier.width(100.dp),
-                        )
-SortableTableHeader(
-                            text = strings.colFee,
-                            column = MechanicItemSortColumn.GOLD_FEE,
-                            activeColumn = itemSortColumn,
-                            ascending = itemSortAscending,
-                            onSort = { toggleSort(MechanicItemSortColumn.GOLD_FEE) },
-                            alignEnd = true,
-                            modifier = Modifier.width(90.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-
-                    LazyColumn(
-                        state = itemsListState,
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
-                    ) {
+                    if (activeSummary != null) {
+                        item(key = "mechanics_summary_card") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ThemisColors.Surface)
+                                    .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CategoryBadgeIcon(category = activeSummary.category, sizeDp = 22)
+                                    Text(
+                                        text = strings.categoryLabel(activeSummary.category),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ThemisColors.TextPrimary,
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    CycleMetaChip(
+                                        label = strings.chipTurnover(periodUnit),
+                                        value = Formatters.formatCompactCurrency(activeSummary.totalVolumeDivine),
+                                        valueColor = ThemisColors.Profit,
+                                        iconRawId = "divine",
+                                        matcher = state.itemMatcher,
+                                        catalog = state.catalog,
+                                        preferRussian = preferRussian,
+                                    )
+                                    CycleMetaChip(
+                                        label = strings.chipMax,
+                                        value = Formatters.formatCompactCurrency(activeSummary.maxPriceDivine),
+                                        valueColor = ThemisColors.Gold,
+                                        iconRawId = "divine",
+                                        matcher = state.itemMatcher,
+                                        catalog = state.catalog,
+                                        preferRussian = preferRussian,
+                                    )
+                                    CycleMetaChip(
+                                        label = strings.chipAvg,
+                                        value = Formatters.formatCompactCurrency(activeSummary.avgPriceChaos),
+                                        valueColor = ThemisColors.TextPrimary,
+                                        iconRawId = "chaos",
+                                        matcher = state.itemMatcher,
+                                        catalog = state.catalog,
+                                        preferRussian = preferRussian,
+                                    )
+                                    CycleMetaChip(
+                                        label = strings.chipShown,
+                                        value = "${filteredItems.size}/${activeSummary.itemCount}",
+                                        valueColor = ThemisColors.TextSecondary,
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = search,
+                                    onValueChange = { search = it },
+                                    placeholder = { Text(strings.searchItemPlaceholder, fontSize = 12.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                // Table header
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(ThemisColors.Background)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SortableTableHeader(
+                                        text = strings.colItem,
+                                        column = MechanicItemSortColumn.NAME,
+                                        activeColumn = itemSortColumn,
+                                        ascending = itemSortAscending,
+                                        onSort = { toggleSort(MechanicItemSortColumn.NAME) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    SortableTableHeader(
+                                        text = strings.colPriceDivine,
+                                        column = MechanicItemSortColumn.PRICE_DIVINE,
+                                        activeColumn = itemSortColumn,
+                                        ascending = itemSortAscending,
+                                        onSort = { toggleSort(MechanicItemSortColumn.PRICE_DIVINE) },
+                                        alignEnd = true,
+                                        modifier = Modifier.width(84.dp),
+                                    )
+                                    SortableTableHeader(
+                                        text = strings.colPriceChaos,
+                                        column = MechanicItemSortColumn.PRICE_CHAOS,
+                                        activeColumn = itemSortColumn,
+                                        ascending = itemSortAscending,
+                                        onSort = { toggleSort(MechanicItemSortColumn.PRICE_CHAOS) },
+                                        alignEnd = true,
+                                        modifier = Modifier.width(84.dp),
+                                    )
+                                }
+                            }
+                        }
                         items(filteredItems.size, key = { filteredItems[it].rawId }) { idx ->
                             val item = filteredItems[idx]
                             val itemName = resolveItemName(item.rawId, state.itemMatcher, state.catalog, preferRussian)
@@ -400,7 +376,7 @@ SortableTableHeader(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(
-                                        if (idx % 2 == 0) Color.Transparent else ThemisColors.SurfaceVariant.copy(alpha = 0.28f),
+                                        if (idx % 2 == 0) ThemisColors.Surface else ThemisColors.SurfaceVariant.copy(alpha = 0.45f),
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -428,7 +404,7 @@ SortableTableHeader(
                                 }
                                 if (item.priceInDivine != null) {
                                     Row(
-                                        modifier = Modifier.width(116.dp),
+                                        modifier = Modifier.width(84.dp),
                                         horizontalArrangement = Arrangement.End,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -455,12 +431,12 @@ SortableTableHeader(
                                         fontFamily = ThemisMonospaceFont,
                                         textAlign = TextAlign.End,
                                         maxLines = 1,
-                                        modifier = Modifier.width(116.dp),
+                                        modifier = Modifier.width(84.dp),
                                     )
                                 }
                                 if (item.priceInChaos != null) {
                                     Row(
-                                        modifier = Modifier.width(116.dp),
+                                        modifier = Modifier.width(84.dp),
                                         horizontalArrangement = Arrangement.End,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -486,34 +462,54 @@ SortableTableHeader(
                                         fontFamily = ThemisMonospaceFont,
                                         textAlign = TextAlign.End,
                                         maxLines = 1,
-                                        modifier = Modifier.width(116.dp),
+                                        modifier = Modifier.width(84.dp),
                                     )
                                 }
-                                Text(
-                                    text = Formatters.formatVolume(item.hourlyVolume),
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    color = volumeColor(item.hourlyVolume),
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(100.dp),
-                                )
-                                Text(
-                                    text = if (item.goldFee > 0) "${Formatters.formatVolume(item.goldFee.toLong())} ${strings.goldUnitSuffix}" else "—",
-                                    fontSize = 12.sp,
-                                    fontFamily = ThemisMonospaceFont,
-                                    color = if (item.goldFee > 0) ThemisColors.GoldMuted else ThemisColors.TextSecondary,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    modifier = Modifier.width(90.dp),
-                                )
                             }
                         }
                     }
                 }
             }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column {
+                    Text(
+                        text = strings.mechanicsTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ThemisColors.TextPrimary,
+                    )
+                    Text(
+                        text = strings.mechanicsSubtitle(periodUnit),
+                        fontSize = 11.sp,
+                        color = ThemisColors.TextSecondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CompactFilterGroup(label = strings.mechanicsSortLabel) {
+                        MechanicSortMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                MechanicSortMode.VOLUME_DIV -> strings.mechSortVolumeDiv
+                                MechanicSortMode.MAX_PRICE -> strings.mechSortMaxPrice
+                                MechanicSortMode.AVG_PRICE -> strings.mechSortAvgPrice
+                            }
+                            CompactPillToggle(
+                                text = label,
+                                selected = sortMode == mode,
+                                onClick = { sortMode = mode },
+                            )
+                        }
+                    }
                 }
-            } else {
+                Spacer(Modifier.height(10.dp))
+
+                if (summaries.isEmpty()) {
+                    EmptyStateCard(
+                        title = strings.mechanicsEmptyTitle,
+                        body = strings.mechanicsEmptyBody,
+                    )
+                    return@Column
+                }
+
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -616,7 +612,6 @@ SortableTableHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
                     .clip(RoundedCornerShape(10.dp))
                     .background(ThemisColors.Surface)
                     .border(1.dp, ThemisColors.Border, RoundedCornerShape(10.dp))
@@ -750,7 +745,7 @@ SortableTableHeader(
 
                     LazyColumn(
                         state = itemsListState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         items(filteredItems.size, key = { filteredItems[it].rawId }) { idx ->
